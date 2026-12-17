@@ -50,7 +50,7 @@ final class ThreadPublication {
 
     private DataRecord readableThread(PageContext context, UUID id) {
         final DataRecord record = data.store(BoardData.THREADS).getRecord(Objects.requireNonNull(id));
-        if (record == null || (record.model(BoardData.HIDDEN).getData() && !moderation.isModerator(context))) {
+        if (!moderation.canRead(context, record)) {
             throw new IllegalArgumentException("Thread is not available");
         }
         board(record.model(BoardData.BOARD).getData());

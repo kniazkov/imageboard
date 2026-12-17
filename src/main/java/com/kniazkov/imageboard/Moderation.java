@@ -55,6 +55,40 @@ final class Moderation {
         }
     }
 
+    void setThreadHidden(PageContext context, UUID thread, boolean hidden) {
+        setHidden(context, BoardData.THREADS, thread, hidden);
+    }
+
+    void setMessageHidden(PageContext context, UUID message, boolean hidden) {
+        setHidden(context, BoardData.MESSAGES, message, hidden);
+    }
+
+    private void setHidden(PageContext context, String store, UUID id, boolean hidden) {
+        requireModerator(context);
+        final DataRecord record = data.store(store).getRecord(id);
+        if (record == null) {
+            throw new IllegalArgumentException("Unknown moderation target");
+        }
+        final Draft draft = record.edit();
+        if (draft.model(BoardData.HIDDEN).getData() == hidden) {
+            // Authorize repeated commands without changing the revision or notifying readers.
+            draft.cancel();
+            return;
+        }
+        draft.model(BoardData.HIDDEN).setData(hidden);
+        data.database().commit(List.of(draft), List.of(), () -> requireModerator(context));
+    }
+
+    boolean canRead(PageContext context, DataRecord record) {
+        return record != null && (!record.model(BoardData.HIDDEN).getData() || isModerator(context));
+    }
+
+    private void requireModerator(PageContext context) {
+        if (!isModerator(context)) {
+            throw new SecurityException("Moderator required");
+        }
+    }
+
     List<DataRecord> commitPublication(PageContext context, Draft message, List<? extends Draft> related) {
         return commitPublication(context, message, related, () -> { });
     }

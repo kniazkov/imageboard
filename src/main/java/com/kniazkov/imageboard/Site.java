@@ -30,6 +30,7 @@ final class Site implements AutoCloseable {
     private final Application application;
     private final BoardData records;
     private final ThreadPublication threads;
+    private final Visibility visibility;
     private final Path publicRoot;
     private final com.kniazkov.webserver.Server listener;
 
@@ -46,6 +47,7 @@ final class Site implements AutoCloseable {
         records = opened;
         final Moderation moderation = new Moderation(records, config.moderatorIp());
         threads = new ThreadPublication(config, records, moderation);
+        visibility = new Visibility(records, moderation);
         final ExecutorService updates = Executors.newSingleThreadExecutor(
                 Thread.ofVirtual().name("imageboard-policy-", 0).factory());
         final Application app = new Application(new BoardPage(config, labels, null, moderation, updates));
@@ -88,6 +90,10 @@ final class Site implements AutoCloseable {
 
     ThreadPublication threads() {
         return threads;
+    }
+
+    Visibility visibility() {
+        return visibility;
     }
 
     int port() {
