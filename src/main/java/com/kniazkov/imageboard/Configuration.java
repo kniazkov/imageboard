@@ -88,7 +88,7 @@ public record Configuration(String language, InetAddress moderatorIp, Network ne
         return new Configuration(language, moderator, listener, new Storage(database, uploads),
                 positive(root, "threadsPerPage", ""),
                 new TextLimits(positive(text, "maxTitleChars", "text."), positive(text, "maxMessageChars", "text.")),
-                new ImageLimits(positive(images, "maxUploadBytes", "images."), copy(images, "main"),
+                new ImageLimits(integer(images, "maxUploadBytes", "images.", 1, AttachmentImages.MAX_UPLOAD_BYTES), copy(images, "main"),
                         copy(images, "thumbnail")),
                 boards(root.get("boards")));
     }
