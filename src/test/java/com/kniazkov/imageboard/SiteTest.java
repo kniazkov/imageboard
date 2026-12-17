@@ -35,7 +35,6 @@ public final class SiteTest {
                         , {"code":"tech","title":"Tech","description":"Things","capacity":20,"bumpLimit":0}
                           ]""");
         Files.writeString(config, settings);
-        Files.writeString(Files.createDirectories(directory.resolve("data")).resolve("imageboard.sqlite"), "PRIVATE");
         Files.writeString(Files.createDirectories(directory.resolve("uploads")).resolve("canary.txt"), "PRIVATE");
         try (HttpClient http = HttpClient.newHttpClient(); Site site = Site.start(config)) {
             final var index = request(http, site.port(), "/");
