@@ -31,6 +31,7 @@ final class Site implements AutoCloseable {
     private final BoardData records;
     private final ThreadPublication threads;
     private final Visibility visibility;
+    private final MessageReferences references;
     private final Path publicRoot;
     private final com.kniazkov.webserver.Server listener;
 
@@ -54,6 +55,8 @@ final class Site implements AutoCloseable {
         try {
             // Widgets retires pages before application cleanup. Reverse order stops the updater first.
             app.onClose(records::close);
+            references = new MessageReferences(records, moderation);
+            app.onClose(references::close);
             app.onClose(updates::shutdownNow);
             for (BoardConfiguration board : config.boards()) {
                 app.addPage(board.code(), new BoardPage(config, labels, board, moderation, updates));
@@ -95,6 +98,10 @@ final class Site implements AutoCloseable {
 
     Visibility visibility() {
         return visibility;
+    }
+
+    MessageReferences references() {
+        return references;
     }
 
     int port() {
