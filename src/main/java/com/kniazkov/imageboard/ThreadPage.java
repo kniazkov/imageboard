@@ -12,8 +12,6 @@ import com.kniazkov.widgets.view.Panel;
 import com.kniazkov.widgets.view.RootWidget;
 import com.kniazkov.widgets.view.Section;
 import com.kniazkov.widgets.view.TextWidget;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.ResourceBundle;
@@ -87,19 +85,15 @@ final class ThreadPage implements Page {
     }
 
     private final class ThreadView extends Panel {
-        private final PageContext context;
-        private final Consumer<Runnable> schedule;
         private final TextWidget heading = new TextWidget("");
-        private final Panel first = new Panel();
-        private final Panel replies = new Panel();
+        private final MessageList first;
+        private final MessageList replies;
         private final Panel form = new Panel();
-        private final Map<Integer, MessageSlot> replyWidgets = new HashMap<>();
-        private MessageSlot start;
         private boolean visible;
 
         ThreadView(PageContext context, Consumer<Runnable> schedule) {
-            this.context = context;
-            this.schedule = schedule;
+            first = new MessageList(texts, references, context, schedule);
+            replies = new MessageList(texts, references, context, schedule);
             heading.setHeadingLevel(HeadingLevel.H1);
             add(new Section(heading));
             add(first);
@@ -112,12 +106,8 @@ final class ThreadPage implements Page {
             if (!(snapshot instanceof Visibility.VisibleThread thread)) {
                 if (visible) {
                     replies.setFollowPageTail(false);
-                    if (start != null) {
-                        start.widget().dispose();
-                        start = null;
-                    }
-                    replyWidgets.values().forEach(reply -> reply.widget().dispose());
-                    replyWidgets.clear();
+                    first.apply(List.of());
+                    replies.apply(List.of());
                     form.hide();
                     visible = false;
                 }
@@ -128,16 +118,9 @@ final class ThreadPage implements Page {
             heading.setText(thread.summary().title());
             final List<Visibility.MessageView> messages = thread.messages();
             final Visibility.MessageView opener = messages.isEmpty() ? null : messages.getFirst();
-            if (opener != null && opener.number() == thread.summary().firstNumber()) {
-                if (start == null) {
-                    start = createMessage(opener);
-                    first.add(start.widget());
-                } else {
-                    start.state().setData(opener);
-                }
-            }
-            reconcile(opener != null && opener.number() == thread.summary().firstNumber()
-                    ? messages.subList(1, messages.size()) : messages);
+            final boolean hasOpener = opener != null && opener.number() == thread.summary().firstNumber();
+            first.apply(hasOpener ? List.of(opener) : List.of());
+            replies.apply(hasOpener ? messages.subList(1, messages.size()) : messages);
             if (!visible) {
                 visible = true;
                 form.show();
@@ -146,41 +129,5 @@ final class ThreadPage implements Page {
             }
         }
 
-        private void reconcile(List<Visibility.MessageView> messages) {
-            final var present = new HashSet<Integer>();
-            for (Visibility.MessageView row : messages) {
-                present.add(row.number());
-            }
-            replyWidgets.entrySet().removeIf(entry -> {
-                if (present.contains(entry.getKey())) {
-                    return false;
-                }
-                entry.getValue().widget().dispose();
-                return true;
-            });
-            for (int position = 0; position < messages.size(); position++) {
-                final var row = messages.get(position);
-                final var slot = replyWidgets.get(row.number());
-                if (slot != null) {
-                    // Numbers and their relative order never change; edits retain the existing DOM.
-                    slot.state().setData(row);
-                } else {
-                    final var created = createMessage(row);
-                    replyWidgets.put(row.number(), created);
-                    if (position == replies.getChildCount()) {
-                        replies.add(created.widget());
-                    } else {
-                        replies.insert(position, created.widget());
-                    }
-                }
-            }
-        }
-
-        private MessageSlot createMessage(Visibility.MessageView row) {
-            final var state = new MessageBlock.State(row);
-            return new MessageSlot(state, new MessageBlock(state, texts, references, context, schedule));
-        }
     }
-
-    private record MessageSlot(MessageBlock.State state, MessageBlock widget) { }
 }

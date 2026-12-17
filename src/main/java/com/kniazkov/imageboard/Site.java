@@ -24,6 +24,7 @@ import java.util.ResourceBundle;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.function.Consumer;
 
 /** Web application with a deliberately empty public file root. */
 final class Site implements AutoCloseable {
@@ -32,11 +33,13 @@ final class Site implements AutoCloseable {
     private final ThreadPublication threads;
     private final Visibility visibility;
     private final MessageReferences references;
+    private final ResourceBundle presentation;
     private final Path publicRoot;
     private final com.kniazkov.webserver.Server listener;
 
     private Site(Configuration config) throws IOException {
         final Labels labels = Labels.load(config.language());
+        presentation = ResourceBundle.getBundle("imageboard", Locale.forLanguageTag(config.language()));
         final Path directory = Files.createTempDirectory("imageboard-public-");
         final BoardData opened;
         try {
@@ -58,7 +61,6 @@ final class Site implements AutoCloseable {
             references = new MessageReferences(records, moderation);
             app.onClose(references::close);
             app.onClose(updates::shutdownNow);
-            final var presentation = ResourceBundle.getBundle("imageboard", Locale.forLanguageTag(config.language()));
             app.addPage(ThreadPage.ROUTE, new ThreadPage(config, presentation, visibility, references, updates));
             for (BoardConfiguration board : config.boards()) {
                 app.addPage(board.code(), new BoardPage(config, labels, board, moderation, updates));
@@ -127,8 +129,22 @@ final class Site implements AutoCloseable {
         }
     }
 
-    private record BoardPage(Configuration config, Labels labels, BoardConfiguration board,
-                             Moderation moderation, ExecutorService updates) implements PublicPage {
+    private final class BoardPage implements PublicPage {
+        private final Configuration config;
+        private final Labels labels;
+        private final BoardConfiguration board;
+        private final Moderation moderation;
+        private final ExecutorService updates;
+
+        BoardPage(Configuration config, Labels labels, BoardConfiguration board,
+                  Moderation moderation, ExecutorService updates) {
+            this.config = config;
+            this.labels = labels;
+            this.board = board;
+            this.moderation = moderation;
+            this.updates = updates;
+        }
+
         @Override
         public PublicDocument publicDocument(Map<String, String> parameters) {
             // The same server-rendered, escaped content works even without JavaScript.
@@ -152,14 +168,15 @@ final class Site implements AutoCloseable {
             if (board == null) {
                 return;
             }
-            final var access = moderation.open(context, action -> {
+            final Consumer<Runnable> schedule = action -> {
                 // A database callback must never wait for a page lock.
                 try {
                     updates.execute(() -> root.execute(action));
                 } catch (RejectedExecutionException ignored) {
                     // The application is shutting down; the page is already being retired.
                 }
-            });
+            };
+            final var access = moderation.open(context, schedule);
             final TextWidget hint = new TextWidget(access.getData() ? "" : labels.blocked());
             final Listener<Boolean> updateHint = allowed -> hint.setText(allowed ? "" : labels.blocked());
             access.addListener(updateHint);
@@ -168,6 +185,8 @@ final class Site implements AutoCloseable {
                 access.close();
             });
             root.add(new Section(hint));
+            root.add(new BoardOverview(visibility, references, board, context, presentation,
+                    config.threadsPerPage(), schedule));
         }
     }
 }
