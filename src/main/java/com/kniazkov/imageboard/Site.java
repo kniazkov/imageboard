@@ -61,7 +61,8 @@ final class Site implements AutoCloseable {
             listener = Server.start(app, new Options.Builder().setTitle(labels.site())
                     .setLanguage(config.language()).setBindAddress(config.network().bindAddress())
                     .setPort(config.network().port()).setBindPageToRemoteAddress(true)
-                    .setWwwRoot(directory.toString()).build());
+                    .setWwwRoot(directory.toString())
+                    .addProtectedResourceSource(new AttachmentDelivery(config, visibility).source()).build());
         } catch (RuntimeException | Error failure) {
             app.close();
             deleteAfterFailure(directory, failure);
