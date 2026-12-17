@@ -120,6 +120,10 @@ final class Moderation {
         return publication;
     }
 
+    boolean canPublish(PageContext context) {
+        return peer(context).map(Moderation::key).filter(ip -> !isBlocked(ip)).isPresent();
+    }
+
     private boolean isBlocked(String ip) {
         return data.store(BoardData.BLOCKS).getRecords().stream()
                 .anyMatch(row -> ip.equals(row.model(BoardData.IP).getData()));

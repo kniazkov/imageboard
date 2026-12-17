@@ -150,10 +150,17 @@ final class ThreadPublication {
             // Business validation and a confirmed storage rollback are safe to retry.
             throw failure;
         } catch (RuntimeException | Error failure) {
+            // An indeterminate commit could already reference these files.
+            if (copies != null) {
+                copies.retain();
+            }
             // Persisting may have succeeded. Retire this confirmation rather than allocating another number.
             attempt.uncertain = failure instanceof RecoveryRequiredException recovery ? recovery
                     : new RecoveryRequiredException("Outcome unknown for message " + number, failure);
             throw attempt.uncertain;
+        }
+        if (copies != null) {
+            copies.retain();
         }
         attempt.published = new Published(thread.getId(), number);
         return attempt.published;

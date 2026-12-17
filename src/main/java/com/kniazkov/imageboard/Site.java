@@ -24,6 +24,7 @@ import java.util.ResourceBundle;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.function.Consumer;
 
 /** Web application with a deliberately empty public file root. */
@@ -35,29 +36,46 @@ final class Site implements AutoCloseable {
     private final MessageReferences references;
     private final ResourceBundle presentation;
     private final Path publicRoot;
+    private final Path privateUploads;
+    private final Configuration configuration;
+    private final Moderation moderation;
+    private final ScheduledThreadPoolExecutor uploadTasks;
     private final com.kniazkov.webserver.Server listener;
 
     private Site(Configuration config) throws IOException {
+        configuration = config;
         final Labels labels = Labels.load(config.language());
         presentation = ResourceBundle.getBundle("imageboard", Locale.forLanguageTag(config.language()));
         final Path directory = Files.createTempDirectory("imageboard-public-");
-        final BoardData opened;
+        final Path uploadDirectory;
         try {
-            opened = BoardData.open(config.storage().database());
+            uploadDirectory = Files.createTempDirectory("imageboard-upload-");
         } catch (IOException | RuntimeException | Error failure) {
             deleteAfterFailure(directory, failure);
             throw failure;
         }
-        records = opened;
-        final Moderation moderation = new Moderation(records, config.moderatorIp());
+        try {
+            records = BoardData.open(config.storage().database());
+        } catch (IOException | RuntimeException | Error failure) {
+            deleteAfterFailure(uploadDirectory, failure);
+            deleteAfterFailure(directory, failure);
+            throw failure;
+        }
+        privateUploads = uploadDirectory;
+        moderation = new Moderation(records, config.moderatorIp());
         threads = new ThreadPublication(config, records, moderation);
         visibility = new Visibility(records, moderation);
         final ExecutorService updates = Executors.newSingleThreadExecutor(
                 Thread.ofVirtual().name("imageboard-policy-", 0).factory());
+        uploadTasks = new ScheduledThreadPoolExecutor(1, Thread.ofVirtual().name("imageboard-uploads-", 0).factory());
+        uploadTasks.setRemoveOnCancelPolicy(true);
+        uploadTasks.setExecuteExistingDelayedTasksAfterShutdownPolicy(false);
         final Application app = new Application(new BoardPage(config, labels, null, moderation, updates));
         try {
             // Widgets retires pages before application cleanup. Reverse order stops the updater first.
             app.onClose(records::close);
+            // Field retirement cancels deadlines and queues final cleanup before executor shutdown.
+            app.onClose(uploadTasks::close);
             references = new MessageReferences(records, moderation);
             app.onClose(references::close);
             app.onClose(updates::shutdownNow);
@@ -65,13 +83,16 @@ final class Site implements AutoCloseable {
             for (BoardConfiguration board : config.boards()) {
                 app.addPage(board.code(), new BoardPage(config, labels, board, moderation, updates));
             }
-            listener = Server.start(app, new Options.Builder().setTitle(labels.site())
+            final var options = new Options.Builder().setTitle(labels.site())
                     .setLanguage(config.language()).setBindAddress(config.network().bindAddress())
                     .setPort(config.network().port()).setBindPageToRemoteAddress(true)
                     .setWwwRoot(directory.toString())
-                    .addProtectedResourceSource(new AttachmentDelivery(config, visibility).source()).build());
+                    .addProtectedResourceSource(new AttachmentDelivery(config, visibility).source());
+            listener = Server.start(app, AttachmentField.configureUploads(options, config.images().maxUploadBytes(),
+                    privateUploads).build());
         } catch (RuntimeException | Error failure) {
             app.close();
+            deleteAfterFailure(uploadDirectory, failure);
             deleteAfterFailure(directory, failure);
             throw failure;
         }
@@ -108,6 +129,11 @@ final class Site implements AutoCloseable {
         return references;
     }
 
+    AttachmentField attachmentField(PageContext context, Consumer<Runnable> schedule) {
+        return new AttachmentField(threads.images(), moderation, context, presentation,
+                configuration.images().maxUploadBytes(), uploadTasks, schedule);
+    }
+
     int port() {
         return listener.getPort();
     }
@@ -119,6 +145,7 @@ final class Site implements AutoCloseable {
     @Override
     public void close() throws IOException {
         application.close();
+        Files.deleteIfExists(privateUploads);
         Files.deleteIfExists(publicRoot);
     }
 
