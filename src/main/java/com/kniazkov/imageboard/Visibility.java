@@ -4,6 +4,7 @@
 package com.kniazkov.imageboard;
 
 import com.kniazkov.widgets.base.PageContext;
+import com.kniazkov.widgets.common.Listener;
 import com.kniazkov.widgets.db.DataRecord;
 import com.kniazkov.widgets.db.LiveRecordSet;
 import com.kniazkov.widgets.db.Subscription;
@@ -114,6 +115,8 @@ final class Visibility {
         private final BoardConfiguration board;
         private final int pageLimit;
         private final Live<BoardPage> result;
+        // Widgets keeps weak listeners. Keep the forwarding listener alive for this feed's lifetime.
+        private final Listener<BoardPage> forwarding = this::notifyListeners;
         // Modified by the database dispatcher until the board subscription has been closed.
         private final Map<UUID, Messages> watched = new HashMap<>();
         private List<DataRecord> shown = List.of();
@@ -126,7 +129,7 @@ final class Visibility {
             this.board = board;
             this.pageLimit = pageLimit;
             this.result = new Live<>(new BoardPage(List.of(), 0), schedule);
-            result.addListener(this::notifyListeners);
+            result.addListener(forwarding);
             try {
                 boardSubscription = data.threads(board.code()).subscribeSnapshots(this::select);
             } catch (RuntimeException | Error failure) {
@@ -200,6 +203,7 @@ final class Visibility {
 
         @Override
         public void close() {
+            result.removeListener(forwarding);
             result.close();
             // Stop additions before closing the current set of per-thread subscriptions.
             boardSubscription.close();
