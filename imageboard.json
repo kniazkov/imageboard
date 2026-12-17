@@ -1,0 +1,39 @@
+{
+  "language": "ru",
+  "moderatorIp": "127.0.0.1",
+  "network": {
+    "bindAddress": "127.0.0.1",
+    "port": 8080
+  },
+  "storage": {
+    "database": "data/imageboard.sqlite",
+    "images": "uploads"
+  },
+  "threadsPerPage": 10,
+  "text": {
+    "maxTitleChars": 100,
+    "maxMessageChars": 5000
+  },
+  "images": {
+    "maxUploadBytes": 10000000,
+    "main": {
+      "maxWidth": 1024,
+      "maxHeight": 1024,
+      "maxBytes": 1000000
+    },
+    "thumbnail": {
+      "maxWidth": 300,
+      "maxHeight": 300,
+      "maxBytes": 50000
+    }
+  },
+  "boards": [
+    {
+      "code": "b",
+      "title": "Рандом",
+      "description": "Доска для разговоров на разные темы.",
+      "capacity": 100,
+      "bumpLimit": 500
+    }
+  ]
+}
