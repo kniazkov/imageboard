@@ -58,6 +58,8 @@ final class Site implements AutoCloseable {
             references = new MessageReferences(records, moderation);
             app.onClose(references::close);
             app.onClose(updates::shutdownNow);
+            final var presentation = ResourceBundle.getBundle("imageboard", Locale.forLanguageTag(config.language()));
+            app.addPage(ThreadPage.ROUTE, new ThreadPage(config, presentation, visibility, references, updates));
             for (BoardConfiguration board : config.boards()) {
                 app.addPage(board.code(), new BoardPage(config, labels, board, moderation, updates));
             }
