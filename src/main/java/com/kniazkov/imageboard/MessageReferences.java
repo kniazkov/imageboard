@@ -116,7 +116,7 @@ final class MessageReferences implements AutoCloseable {
 
     static String threadAddress(String board, UUID thread, int number) {
         // Board codes are already restricted to one safe URL segment by Configuration.
-        return "/_thread?board=" + board + "&thread=" + thread + "&message=" + number;
+        return "/" + ThreadPage.ROUTE + "?board=" + board + "&thread=" + thread + "&message=" + number;
     }
 
     @Override
