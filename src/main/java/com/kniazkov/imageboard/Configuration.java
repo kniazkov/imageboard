@@ -159,7 +159,7 @@ public record Configuration(String language, InetAddress moderatorIp, Network ne
         throw invalid(prefix + key, "ожидается целое число от " + min + " до " + max);
     }
 
-    private static InetAddress address(String value, String label) {
+    static InetAddress address(String value, String label) {
         try {
             if (value.indexOf(':') >= 0 && IPV6_CHARACTERS.matcher(value).matches()) {
                 // With a colon and only literal characters, Java parses IPv6 without DNS.

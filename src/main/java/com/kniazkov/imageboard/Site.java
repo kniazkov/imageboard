@@ -9,7 +9,10 @@ import com.kniazkov.widgets.base.PageContext;
 import com.kniazkov.widgets.base.PublicDocument;
 import com.kniazkov.widgets.base.PublicPage;
 import com.kniazkov.widgets.base.Server;
+import com.kniazkov.widgets.common.Listener;
 import com.kniazkov.widgets.view.RootWidget;
+import com.kniazkov.widgets.view.Section;
+import com.kniazkov.widgets.view.TextWidget;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.nio.file.Files;
@@ -18,6 +21,9 @@ import java.util.ArrayList;
 import java.util.Locale;
 import java.util.Map;
 import java.util.ResourceBundle;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 
 /** Web application with a deliberately empty public file root. */
 final class Site implements AutoCloseable {
@@ -28,29 +34,45 @@ final class Site implements AutoCloseable {
 
     private Site(Configuration config) throws IOException {
         final Labels labels = Labels.load(config.language());
-        final Application app = new Application(new BoardPage(config, labels, null));
-        for (BoardConfiguration board : config.boards()) {
-            app.addPage(board.code(), new BoardPage(config, labels, board));
-        }
         final Path directory = Files.createTempDirectory("imageboard-public-");
+        final BoardData opened;
         try {
-            records = BoardData.open(config.storage().database());
-            // Widgets closes its pages and their subscriptions before application-owned resources.
+            opened = BoardData.open(config.storage().database());
+        } catch (IOException | RuntimeException | Error failure) {
+            deleteAfterFailure(directory, failure);
+            throw failure;
+        }
+        records = opened;
+        final Moderation moderation = new Moderation(records, config.moderatorIp());
+        final ExecutorService updates = Executors.newSingleThreadExecutor(
+                Thread.ofVirtual().name("imageboard-policy-", 0).factory());
+        final Application app = new Application(new BoardPage(config, labels, null, moderation, updates));
+        try {
+            // Widgets retires pages before application cleanup. Reverse order stops the updater first.
             app.onClose(records::close);
+            app.onClose(updates::shutdownNow);
+            for (BoardConfiguration board : config.boards()) {
+                app.addPage(board.code(), new BoardPage(config, labels, board, moderation, updates));
+            }
             listener = Server.start(app, new Options.Builder().setTitle(labels.site())
                     .setLanguage(config.language()).setBindAddress(config.network().bindAddress())
-                    .setPort(config.network().port()).setWwwRoot(directory.toString()).build());
-        } catch (IOException | RuntimeException | Error failure) {
+                    .setPort(config.network().port()).setBindPageToRemoteAddress(true)
+                    .setWwwRoot(directory.toString()).build());
+        } catch (RuntimeException | Error failure) {
             app.close();
-            try {
-                Files.deleteIfExists(directory);
-            } catch (IOException cleanup) {
-                failure.addSuppressed(cleanup);
-            }
+            deleteAfterFailure(directory, failure);
             throw failure;
         }
         application = app;
         publicRoot = directory;
+    }
+
+    private static void deleteAfterFailure(Path directory, Throwable failure) {
+        try {
+            Files.deleteIfExists(directory);
+        } catch (IOException cleanup) {
+            failure.addSuppressed(cleanup);
+        }
     }
 
     static Site start(Path configuration) throws IOException {
@@ -76,14 +98,15 @@ final class Site implements AutoCloseable {
         Files.deleteIfExists(publicRoot);
     }
 
-    private record Labels(String site, String boards, String home) {
+    private record Labels(String site, String boards, String home, String blocked) {
         static Labels load(String language) {
             final ResourceBundle texts = ResourceBundle.getBundle("imageboard", Locale.forLanguageTag(language));
-            return new Labels(texts.getString("site"), texts.getString("boards"), texts.getString("home"));
+            return new Labels(texts.getString("site"), texts.getString("boards"), texts.getString("home"), texts.getString("blocked"));
         }
     }
 
-    private record BoardPage(Configuration config, Labels labels, BoardConfiguration board) implements PublicPage {
+    private record BoardPage(Configuration config, Labels labels, BoardConfiguration board,
+                             Moderation moderation, ExecutorService updates) implements PublicPage {
         @Override
         public PublicDocument publicDocument(Map<String, String> parameters) {
             // The same server-rendered, escaped content works even without JavaScript.
@@ -104,7 +127,25 @@ final class Site implements AutoCloseable {
 
         @Override
         public void create(RootWidget root, PageContext context) {
-            // Pages are read-only for now: there are no live controls to mount.
+            if (board == null) {
+                return;
+            }
+            final var access = moderation.open(context, action -> {
+                // A database callback must never wait for a page lock.
+                try {
+                    updates.execute(() -> root.execute(action));
+                } catch (RejectedExecutionException ignored) {
+                    // The application is shutting down; the page is already being retired.
+                }
+            });
+            final TextWidget hint = new TextWidget(access.getData() ? "" : labels.blocked());
+            final Listener<Boolean> updateHint = allowed -> hint.setText(allowed ? "" : labels.blocked());
+            access.addListener(updateHint);
+            root.onClose(() -> {
+                access.removeListener(updateHint);
+                access.close();
+            });
+            root.add(new Section(hint));
         }
     }
 }
