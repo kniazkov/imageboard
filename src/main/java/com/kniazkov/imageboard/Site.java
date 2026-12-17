@@ -29,6 +29,7 @@ import java.util.concurrent.RejectedExecutionException;
 final class Site implements AutoCloseable {
     private final Application application;
     private final BoardData records;
+    private final ThreadPublication threads;
     private final Path publicRoot;
     private final com.kniazkov.webserver.Server listener;
 
@@ -44,6 +45,7 @@ final class Site implements AutoCloseable {
         }
         records = opened;
         final Moderation moderation = new Moderation(records, config.moderatorIp());
+        threads = new ThreadPublication(config, records, moderation);
         final ExecutorService updates = Executors.newSingleThreadExecutor(
                 Thread.ofVirtual().name("imageboard-policy-", 0).factory());
         final Application app = new Application(new BoardPage(config, labels, null, moderation, updates));
@@ -82,6 +84,10 @@ final class Site implements AutoCloseable {
 
     BoardData records() {
         return records;
+    }
+
+    ThreadPublication threads() {
+        return threads;
     }
 
     int port() {

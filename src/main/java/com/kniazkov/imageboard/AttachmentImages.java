@@ -68,7 +68,7 @@ final class AttachmentImages {
             writer.write(pendingThumbnail, thumbnail.data());
             // Rename the complete bundle in one filesystem operation. Do not expose partial copies.
             Files.move(pending, target, StandardCopyOption.ATOMIC_MOVE);
-            return new Copies(first, second);
+            return new Copies(directory, first, second);
         } catch (IOException | RuntimeException failure) {
             for (Path path : new Path[]{pendingThumbnail, pendingMain, pendingThumbnail.getParent(),
                     pendingMain.getParent(), pending}) {
@@ -131,7 +131,46 @@ final class AttachmentImages {
         };
     }
 
-    record Copies(ImageFile main, ImageFile thumbnail) { }
+    void verify(Copies copies) throws IOException {
+        if (!directory.equals(copies.directory)) {
+            throw new IOException("Attachment belongs to another image repository");
+        }
+        checkFile(copies.main);
+        checkFile(copies.thumbnail);
+    }
+
+    private void checkFile(ImageFile image) throws IOException {
+        final Path path = directory.resolve(image.key());
+        if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
+            throw new IOException("Prepared attachment is not available");
+        }
+        try (FileChannel file = FileChannel.open(path, StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS)) {
+            if (file.size() != image.bytes()) {
+                throw new IOException("Prepared attachment has changed");
+            }
+        }
+    }
+
+    /** Only returned after both copies have been completely stored by this pipeline. */
+    static final class Copies {
+        private final Path directory;
+        private final ImageFile main;
+        private final ImageFile thumbnail;
+
+        private Copies(Path directory, ImageFile main, ImageFile thumbnail) {
+            this.directory = directory;
+            this.main = main;
+            this.thumbnail = thumbnail;
+        }
+
+        ImageFile main() {
+            return main;
+        }
+
+        ImageFile thumbnail() {
+            return thumbnail;
+        }
+    }
 
     record ImageFile(String key, int width, int height, int bytes, String contentType) { }
 
