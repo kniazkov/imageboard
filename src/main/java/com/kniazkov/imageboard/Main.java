@@ -3,6 +3,7 @@
  */
 package com.kniazkov.imageboard;
 
+import com.kniazkov.widgets.db.persistence.PersistenceException;
 import java.io.PrintStream;
 import java.io.IOException;
 import java.nio.file.InvalidPathException;
@@ -53,6 +54,9 @@ public final class Main {
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
             return 0;
+        } catch (PersistenceException exception) {
+            err.println("Ошибка базы данных: " + exception.getMessage());
+            return 1;
         } catch (IOException | InvalidPathException | IllegalStateException exception) {
             err.println("Ошибка конфигурации: " + exception.getMessage());
             return 1;

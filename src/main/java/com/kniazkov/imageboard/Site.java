@@ -22,6 +22,7 @@ import java.util.ResourceBundle;
 /** Web application with a deliberately empty public file root. */
 final class Site implements AutoCloseable {
     private final Application application;
+    private final BoardData records;
     private final Path publicRoot;
     private final com.kniazkov.webserver.Server listener;
 
@@ -33,10 +34,13 @@ final class Site implements AutoCloseable {
         }
         final Path directory = Files.createTempDirectory("imageboard-public-");
         try {
+            records = BoardData.open(config.storage().database());
+            // Widgets closes its pages and their subscriptions before application-owned resources.
+            app.onClose(records::close);
             listener = Server.start(app, new Options.Builder().setTitle(labels.site())
                     .setLanguage(config.language()).setBindAddress(config.network().bindAddress())
                     .setPort(config.network().port()).setWwwRoot(directory.toString()).build());
-        } catch (RuntimeException | Error failure) {
+        } catch (IOException | RuntimeException | Error failure) {
             app.close();
             try {
                 Files.deleteIfExists(directory);
@@ -52,6 +56,10 @@ final class Site implements AutoCloseable {
     static Site start(Path configuration) throws IOException {
         // Do not open the listener or create any directory until validation succeeds.
         return new Site(Configuration.load(configuration));
+    }
+
+    BoardData records() {
+        return records;
     }
 
     int port() {
