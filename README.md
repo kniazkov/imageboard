@@ -1,6 +1,6 @@
 # Imageboard
 
-Имиджборд на Widgets. На этом этапе репозиторий содержит сборку и тесты зависимостей, но ещё не запускает сайт.
+Имиджборд на Widgets с открытым списком досок.
 
 ## Сборка
 
@@ -22,16 +22,16 @@ mvn -B -ntp "-Dmaven.repo.local=$(mktemp -d)" verify
 
 ## Конфигурация
 
-При запуске программа заново читает `imageboard.json` в UTF-8. Чтобы проверить другой
+При запуске программа заново читает `imageboard.json` в UTF-8. Чтобы запустить с другим
 файл, передайте путь первым аргументом. Изменения не требуют перекомпиляции.
 
 ```sh
 mvn -B -ntp compile org.apache.maven.plugins:maven-dependency-plugin:3.7.0:build-classpath -Dmdep.outputFile=target/classpath.txt
-java -cp "target/classes:$(cat target/classpath.txt)" com.kniazkov.imageboard.Main /path/to/another.json
+java -cp "target/classes:$(cat target/classpath.txt)" com.kniazkov.imageboard.Main
 ```
 
-Команда пока только проверяет конфигурацию: слушатель появится на следующем
-этапе. Ошибка печатается в stderr и завершает запуск с кодом 1.
+Без аргументов загружается файл из корня проекта. Для другого файла добавьте путь после имени класса. По умолчанию сайт доступен по
+http://127.0.0.1:8080/. Остановка: Ctrl+C. Ошибка конфигурации прерывает запуск с кодом 1.
 
 | Поле | Что задаёт |
 | --- | --- |
