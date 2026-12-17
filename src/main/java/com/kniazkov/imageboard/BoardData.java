@@ -46,7 +46,7 @@ final class BoardData implements AutoCloseable {
 
     private final Database database;
 
-    private BoardData(Database database) {
+    BoardData(Database database) {
         this.database = database;
     }
 

@@ -56,6 +56,11 @@ final class Moderation {
     }
 
     List<DataRecord> commitPublication(PageContext context, Draft message, List<? extends Draft> related) {
+        return commitPublication(context, message, related, () -> { });
+    }
+
+    List<DataRecord> commitPublication(PageContext context, Draft message,
+                                       List<? extends Draft> related, Runnable validation) {
         final String ip = peer(context).map(Moderation::key)
                 .orElseThrow(() -> new SecurityException("Peer address required"));
         // Assign the server's peer independently of anything present in the form.
@@ -67,6 +72,7 @@ final class Moderation {
             if (isBlocked(ip)) {
                 throw new SecurityException("Posting blocked");
             }
+            validation.run();
         });
     }
 
