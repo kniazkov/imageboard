@@ -4,6 +4,8 @@
 package com.kniazkov.imageboard;
 
 import com.kniazkov.widgets.base.PageContext;
+import com.kniazkov.widgets.db.ConflictException;
+import com.kniazkov.widgets.db.DataRecord;
 import com.kniazkov.widgets.db.Draft;
 import com.kniazkov.widgets.db.persistence.PersistenceException;
 import com.kniazkov.widgets.db.persistence.RecoveryRequiredException;
@@ -13,7 +15,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
-/** Server-side thread submission; the browser form owns one confirmation per attempt. */
+/** Server-side publications; each browser form owns a confirmation for its current submission. */
 final class ThreadPublication {
     private final Configuration configuration;
     private final BoardData data;
@@ -32,10 +34,27 @@ final class ThreadPublication {
     }
 
     Confirmation prepare(PageContext context, String board) {
-        if (configuration.boards().stream().noneMatch(entry -> entry.code().equals(board))) {
-            throw new IllegalArgumentException("Unknown board");
+        board(board);
+        return new Confirmation(context, board);
+    }
+
+    ReplyConfirmation prepareReply(PageContext context, UUID threadId) {
+        readableThread(context, threadId);
+        return new ReplyConfirmation(context, threadId);
+    }
+
+    private BoardConfiguration board(String code) {
+        return configuration.boards().stream().filter(entry -> entry.code().equals(code)).findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("Unknown board"));
+    }
+
+    private DataRecord readableThread(PageContext context, UUID id) {
+        final DataRecord record = data.store(BoardData.THREADS).getRecord(Objects.requireNonNull(id));
+        if (record == null || (record.model(BoardData.HIDDEN).getData() && !moderation.isModerator(context))) {
+            throw new IllegalArgumentException("Thread is not available");
         }
-        return new Confirmation(Objects.requireNonNull(context), board);
+        board(record.model(BoardData.BOARD).getData());
+        return record;
     }
 
     static void validateText(String value, int limit, boolean required) {
@@ -44,59 +63,100 @@ final class ThreadPublication {
         }
     }
 
-    // All publications must allocate and commit under this same service monitor.
-    // No database callback acquires it; callbacks can observe the committed batch but cannot publish.
-    private synchronized Published create(Confirmation confirmation, String title, String body,
+    // Both paths read and update the global counter under the same service monitor.
+    // Database callbacks must not acquire it; they already execute on the dispatcher.
+    private synchronized Published create(Attempt attempt, String board, String title, String body,
                                           List<AttachmentImages.Copies> uploads) throws IOException {
-        if (confirmation.uncertain != null) {
-            throw confirmation.uncertain;
-        }
-        if (confirmation.published != null) {
-            return confirmation.published;
+        final Published previous = attempt.previous();
+        if (previous != null) {
+            return previous;
         }
         validateText(title, configuration.text().maxTitleChars(), true);
         validateText(body, configuration.text().maxMessageChars(), true);
-        if (uploads.size() != 1 || uploads.getFirst() == null) {
-            throw new IllegalArgumentException("One finished attachment is required");
-        }
-        final AttachmentImages.Copies copies = uploads.getFirst();
+        final AttachmentImages.Copies copies = attachment(uploads, true);
         final Draft sequence = nextNumber();
         final int number = sequence.model(BoardData.LAST_NUMBER).getData();
         final Draft thread = data.store(BoardData.THREADS).createDraft();
-        final Draft message = data.store(BoardData.MESSAGES).createDraft();
-        thread.model(BoardData.BOARD).setData(confirmation.board);
+        thread.model(BoardData.BOARD).setData(board);
         thread.model(BoardData.TITLE).setData(title);
         thread.model(BoardData.FIRST_NUMBER).setData(number);
         thread.model(BoardData.REPLIES).setData(0);
         thread.model(BoardData.BUMP_KEY).setData(number);
+        return commit(attempt, thread, sequence, number, body, copies, () -> { });
+    }
+
+    private synchronized Published reply(Attempt attempt, UUID threadId, String text,
+                                         List<AttachmentImages.Copies> uploads) throws IOException {
+        final Published previous = attempt.previous();
+        if (previous != null) {
+            return previous;
+        }
+        final String body = text == null ? "" : text;
+        validateText(body, configuration.text().maxMessageChars(), false);
+        final AttachmentImages.Copies copies = attachment(uploads, false);
+        if (body.isBlank() && copies == null) {
+            throw new IllegalArgumentException("A reply needs text or an attachment");
+        }
+        final DataRecord parent = readableThread(attempt.context, threadId);
+        final BoardConfiguration board = board(parent.model(BoardData.BOARD).getData());
+        final Draft thread = parent.edit();
+        final int replies = Math.incrementExact(thread.model(BoardData.REPLIES).getData());
+        final Draft sequence = nextNumber();
+        final int number = sequence.model(BoardData.LAST_NUMBER).getData();
+        thread.model(BoardData.REPLIES).setData(replies);
+        // Capacity only affects the display. An older thread can return by moving to the front.
+        if (replies <= board.bumpLimit()) {
+            thread.model(BoardData.BUMP_KEY).setData(number);
+        }
+        return commit(attempt, thread, sequence, number, body, copies,
+                () -> readableThread(attempt.context, threadId));
+    }
+
+    private static AttachmentImages.Copies attachment(List<AttachmentImages.Copies> uploads, boolean required) {
+        if (uploads.isEmpty() && !required) {
+            return null;
+        }
+        if (uploads.size() != 1 || uploads.getFirst() == null) {
+            throw new IllegalArgumentException("Expected one finished attachment");
+        }
+        return uploads.getFirst();
+    }
+
+    private Published commit(Attempt attempt, Draft thread, Draft sequence, int number, String body,
+                             AttachmentImages.Copies copies, Runnable validation) throws IOException {
+        final Draft message = data.store(BoardData.MESSAGES).createDraft();
         message.model(BoardData.THREAD).setData(thread.getId());
         message.model(BoardData.NUMBER).setData(number);
         message.model(BoardData.BODY).setData(body);
-        message.model(BoardData.IMAGE).setData(copies.main().key());
-        message.model(BoardData.THUMBNAIL).setData(copies.thumbnail().key());
+        if (copies != null) {
+            message.model(BoardData.IMAGE).setData(copies.main().key());
+            message.model(BoardData.THUMBNAIL).setData(copies.thumbnail().key());
+        }
         try {
-            // A prepared bundle is immutable to the app; still check it immediately before persistence.
-            moderation.commitPublication(confirmation.context, message, List.of(thread, sequence), () -> {
-                try {
-                    images.verify(copies);
-                } catch (IOException failure) {
-                    throw new UncheckedIOException(failure);
+            moderation.commitPublication(attempt.context, message, List.of(thread, sequence), () -> {
+                validation.run();
+                if (copies != null) {
+                    // The bundle is immutable to the app; still check it immediately before persistence.
+                    try {
+                        images.verify(copies);
+                    } catch (IOException failure) {
+                        throw new UncheckedIOException(failure);
+                    }
                 }
             });
         } catch (UncheckedIOException failure) {
             throw failure.getCause();
-        } catch (SecurityException | PersistenceException failure) {
-            // Widgets reports a known rollback as PersistenceException, not RecoveryRequiredException.
+        } catch (SecurityException | IllegalArgumentException | ConflictException | PersistenceException failure) {
+            // Business validation and a confirmed storage rollback are safe to retry.
             throw failure;
         } catch (RuntimeException | Error failure) {
-            // The thread may be durable, for example if the result was lost after commit.
-            // Retire this confirmation rather than allocating another number on a repeated send.
-            confirmation.uncertain = failure instanceof RecoveryRequiredException recovery ? recovery
-                    : new RecoveryRequiredException("Outcome unknown for thread " + thread.getId(), failure);
-            throw confirmation.uncertain;
+            // Persisting may have succeeded. Retire this confirmation rather than allocating another number.
+            attempt.uncertain = failure instanceof RecoveryRequiredException recovery ? recovery
+                    : new RecoveryRequiredException("Outcome unknown for message " + number, failure);
+            throw attempt.uncertain;
         }
-        confirmation.published = new Published(thread.getId(), number);
-        return confirmation.published;
+        attempt.published = new Published(thread.getId(), number);
+        return attempt.published;
     }
 
     /**
@@ -115,19 +175,46 @@ final class ThreadPublication {
         return draft;
     }
 
-    final class Confirmation {
+    private static class Attempt {
         private final PageContext context;
-        private final String board;
         private RecoveryRequiredException uncertain;
         private Published published;
 
+        Attempt(PageContext context) {
+            this.context = Objects.requireNonNull(context);
+        }
+
+        Published previous() {
+            if (uncertain != null) {
+                throw uncertain;
+            }
+            return published;
+        }
+    }
+
+    final class Confirmation extends Attempt {
+        private final String board;
+
         private Confirmation(PageContext context, String board) {
-            this.context = context;
+            super(context);
             this.board = board;
         }
 
         Published publish(String title, String body, List<AttachmentImages.Copies> attachments) throws IOException {
-            return create(this, title, body, attachments);
+            return create(this, board, title, body, attachments);
+        }
+    }
+
+    final class ReplyConfirmation extends Attempt {
+        private final UUID thread;
+
+        private ReplyConfirmation(PageContext context, UUID thread) {
+            super(context);
+            this.thread = thread;
+        }
+
+        Published publish(String body, List<AttachmentImages.Copies> attachments) throws IOException {
+            return reply(this, thread, body, attachments);
         }
     }
 
