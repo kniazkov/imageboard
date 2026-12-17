@@ -5,10 +5,14 @@ package com.kniazkov.imageboard;
 
 import com.kniazkov.widgets.base.PageContext;
 import com.kniazkov.widgets.db.DataRecord;
+import com.kniazkov.widgets.db.LiveRecordSet;
 import com.kniazkov.widgets.db.Subscription;
 import com.kniazkov.widgets.model.ReadOnlyModel;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -32,14 +36,23 @@ final class Visibility {
         return result;
     }
 
+    BoardFeed openBoardFeed(PageContext context, BoardConfiguration board, int pageLimit,
+                            Consumer<Runnable> schedule) {
+        if (pageLimit <= 0) {
+            throw new IllegalArgumentException("Board page limit must be positive");
+        }
+        return new BoardFeed(context, board, pageLimit, schedule);
+    }
+
     Live<ThreadView> openThread(PageContext context, String board, UUID id, Consumer<Runnable> schedule) {
         final Live<ThreadView> result = new Live<>(Unavailable.MISSING, schedule);
-        final Supplier<ThreadView> read = () -> readThread(context, board, id);
+        final LiveRecordSet messages = data.messages(id);
+        final Supplier<ThreadView> read = () -> readThread(context, board, id, messages);
         // Both stores may change in a single transaction. Compare the projected values rather than
         // forwarding two notifications or handing live, unrestricted records to a renderer.
         result.subscriptions.add(data.threads(board).subscribeSnapshots(rows -> result.offer(read)));
         try {
-            result.subscriptions.add(data.messages(id).subscribeSnapshots(rows -> result.offer(read)));
+            result.subscriptions.add(messages.subscribeSnapshots(rows -> result.offer(read)));
         } catch (RuntimeException | Error failure) {
             result.close();
             throw failure;
@@ -48,7 +61,7 @@ final class Visibility {
         return result;
     }
 
-    private ThreadView readThread(PageContext context, String board, UUID id) {
+    private ThreadView readThread(PageContext context, String board, UUID id, LiveRecordSet messages) {
         final DataRecord row = data.store(BoardData.THREADS).getRecord(id);
         if (row == null || !board.equals(row.model(BoardData.BOARD).getData())) {
             return Unavailable.MISSING;
@@ -57,7 +70,7 @@ final class Visibility {
             return Unavailable.HIDDEN;
         }
         final boolean moderator = moderation.isModerator(context);
-        return new VisibleThread(summary(row), data.messages(id).getRecords().stream()
+        return new VisibleThread(summary(row), messages.getRecords().stream()
                 .map(message -> viewMessage(context, message, moderator)).toList());
     }
 
@@ -93,6 +106,125 @@ final class Visibility {
         return new ThreadSummary(row.getId(), row.model(BoardData.TITLE).getData(),
                 row.model(BoardData.FIRST_NUMBER).getData(), row.model(BoardData.REPLIES).getData(),
                 row.model(BoardData.HIDDEN).getData());
+    }
+
+    /** One board viewport; only its selected threads have active message queries. */
+    final class BoardFeed extends ReadOnlyModel<BoardPage> implements AutoCloseable {
+        private final PageContext context;
+        private final BoardConfiguration board;
+        private final int pageLimit;
+        private final Live<BoardPage> result;
+        // Modified by the database dispatcher until the board subscription has been closed.
+        private final Map<UUID, Messages> watched = new HashMap<>();
+        private List<DataRecord> shown = List.of();
+        private int total;
+        private boolean selecting;
+        private final Subscription boardSubscription;
+
+        private BoardFeed(PageContext context, BoardConfiguration board, int pageLimit, Consumer<Runnable> schedule) {
+            this.context = context;
+            this.board = board;
+            this.pageLimit = pageLimit;
+            this.result = new Live<>(new BoardPage(List.of(), 0), schedule);
+            result.addListener(this::notifyListeners);
+            try {
+                boardSubscription = data.threads(board.code()).subscribeSnapshots(this::select);
+            } catch (RuntimeException | Error failure) {
+                watched.values().forEach(entry -> entry.subscription().close());
+                throw failure;
+            }
+            result.start();
+        }
+
+        private void select(List<DataRecord> ordered) {
+            final List<DataRecord> eligible = ordered.stream().filter(row -> moderation.canRead(context, row))
+                    .limit(board.capacity()).toList();
+            total = eligible.size();
+            shown = eligible.subList(0, Math.min(pageLimit, total));
+            final var wanted = new HashSet<>(shown.stream().map(DataRecord::getId).toList());
+            // The initial message callback runs synchronously. Wait until the full selection is ready.
+            selecting = true;
+            try {
+                watched.entrySet().removeIf(entry -> {
+                    if (wanted.contains(entry.getKey())) {
+                        return false;
+                    }
+                    entry.getValue().subscription().close();
+                    return true;
+                });
+                for (UUID id : wanted) {
+                    watched.computeIfAbsent(id, key -> {
+                        final LiveRecordSet query = data.messages(key);
+                        return new Messages(query, query.subscribeSnapshots(rows -> refresh()));
+                    });
+                }
+            } finally {
+                selecting = false;
+            }
+            refresh();
+        }
+
+        private void refresh() {
+            if (!selecting) {
+                result.offer(() -> new BoardPage(shown.stream().map(this::preview).flatMap(Optional::stream).toList(), total));
+            }
+        }
+
+        private Optional<ThreadPreview> preview(DataRecord thread) {
+            if (!moderation.canRead(context, thread)) {
+                return Optional.empty();
+            }
+            final var posts = watched.get(thread.getId()).query().getRecords();
+            final int firstNumber = thread.model(BoardData.FIRST_NUMBER).getData();
+            // The globally numbered first post precedes each reply in the ascending query.
+            if (posts.isEmpty() || posts.getFirst().model(BoardData.NUMBER).getData() != firstNumber) {
+                return Optional.empty();
+            }
+            final boolean moderator = moderation.isModerator(context);
+            // Hidden replies still occupy positions. Pick just the tail before projecting content.
+            final int tail = Math.max(1, posts.size() - 3);
+            return Optional.of(new ThreadPreview(summary(thread), viewMessage(context, posts.getFirst(), moderator),
+                    posts.subList(tail, posts.size()).stream().map(row -> viewMessage(context, row, moderator)).toList(),
+                    tail - 1));
+        }
+
+        @Override
+        public BoardPage getData() {
+            return result.getData();
+        }
+
+        @Override
+        public boolean isValid() {
+            return true;
+        }
+
+        @Override
+        public void close() {
+            result.close();
+            // Stop additions before closing the current set of per-thread subscriptions.
+            boardSubscription.close();
+            watched.values().forEach(entry -> entry.subscription().close());
+            watched.clear();
+            shown = List.of();
+        }
+    }
+
+    private record Messages(LiveRecordSet query, Subscription subscription) { }
+
+    record BoardPage(List<ThreadPreview> threads, int total) {
+        BoardPage {
+            threads = List.copyOf(threads);
+        }
+
+        boolean hasMore() {
+            return threads.size() < total;
+        }
+    }
+
+    record ThreadPreview(ThreadSummary thread, MessageView first, List<MessageView> replies, int omitted) {
+        ThreadPreview {
+            replies = List.copyOf(replies);
+        }
     }
 
     sealed interface ThreadView permits Unavailable, VisibleThread { }
