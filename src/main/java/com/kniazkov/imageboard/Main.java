@@ -7,6 +7,7 @@ import java.io.PrintStream;
 import java.io.IOException;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
+import java.util.concurrent.CountDownLatch;
 
 /** Startup command; configuration validation precedes opening application resources. */
 public final class Main {
@@ -25,10 +26,34 @@ public final class Main {
             return 2;
         }
         try {
-            final Configuration settings = Configuration.load(Path.of(args.length == 0 ? "imageboard.json" : args[0]));
-            out.println("Конфигурация проверена: " + settings.language() + ", досок: " + settings.boards().size());
+            try (Site site = Site.start(Path.of(args.length == 0 ? "imageboard.json" : args[0]))) {
+                final CountDownLatch shutdown = new CountDownLatch(1);
+                final Thread hook = new Thread(() -> {
+                    try {
+                        site.close();
+                    } catch (IOException exception) {
+                        err.println(exception.getMessage());
+                    } finally {
+                        shutdown.countDown();
+                    }
+                }, "imageboard-shutdown");
+                Runtime.getRuntime().addShutdownHook(hook);
+                try {
+                    final String ip = site.address().getHostAddress();
+                    final String host = ip.indexOf(':') >= 0 ? "[" + ip + "]" : ip;
+                    out.println("http://" + host + ":" + site.port() + "/");
+                    shutdown.await();
+                } finally {
+                    if (shutdown.getCount() != 0) {
+                        Runtime.getRuntime().removeShutdownHook(hook);
+                    }
+                }
+            }
             return 0;
-        } catch (IOException | InvalidPathException exception) {
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            return 0;
+        } catch (IOException | InvalidPathException | IllegalStateException exception) {
             err.println("Ошибка конфигурации: " + exception.getMessage());
             return 1;
         }
