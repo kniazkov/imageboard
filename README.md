@@ -91,3 +91,14 @@ JPEG, PNG, GIF и HEIC распознаются по содержимому. В�
 В коде, при экранировании через `\>` и для недоступной цели эта запись
 не становится ссылкой. Один ответ даёт не более одной обратной ссылки на цель,
 даже если её номер упомянут несколько раз.
+
+Message links open the exact post on its full thread page, including replies omitted
+from a preview. Backlinks below posts update live and respect each viewer's access.
+Opening a link scrolls and briefly highlights the target once; a missing post does
+not move the page. Retaining the current reply editor during same-thread navigation
+is separately tracked in #49.
+
+Ссылки открывают конкретное сообщение на полной странице треда, даже если ответа
+нет в предпросмотре. Обратные ссылки обновляются с учётом прав читателя. При входе
+цель однократно прокручивается и подсвечивается; отсутствующая цель не вызывает
+прокрутку. Сохранение редактора при переходе внутри треда вынесено в #49.

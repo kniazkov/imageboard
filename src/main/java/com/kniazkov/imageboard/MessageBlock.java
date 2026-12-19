@@ -6,6 +6,7 @@ package com.kniazkov.imageboard;
 import com.kniazkov.widgets.base.PageContext;
 import com.kniazkov.widgets.client.EditSelection;
 import com.kniazkov.widgets.view.TextArea;
+import com.kniazkov.widgets.view.Link;
 import com.kniazkov.widgets.common.BorderStyle;
 import com.kniazkov.widgets.common.BoxSizing;
 import com.kniazkov.widgets.common.Color;
@@ -23,6 +24,7 @@ import com.kniazkov.widgets.view.TextWidget;
 import com.kniazkov.widgets.view.ZoomDecorator;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.List;
 import java.util.ResourceBundle;
 import java.util.function.Consumer;
 
@@ -34,6 +36,8 @@ final class MessageBlock extends Panel {
     private final Button quoteNumber;
     private final TextWidget header = new TextWidget("");
     private final Panel content = new Panel();
+    private final Panel backlinks = new Panel();
+    private List<MessageReferences.Link> shownLinks = List.of();
     private final Panel extras = new Panel();
     private final MessageReferences.ReferenceModel references;
     private final Listener<Visibility.MessageView> onMessage = this::render;
@@ -42,6 +46,7 @@ final class MessageBlock extends Panel {
             closeImage();
         }
         updateMarkdown();
+        updateBacklinks();
     };
     private Markdown markdown;
     private ImageDialog dialog;
@@ -76,6 +81,7 @@ final class MessageBlock extends Panel {
             add(new Section(quoteNumber, header));
         }
         add(content);
+        add(backlinks);
         add(extras);
         references = referenceIndex.open(context, state.getData().number(), schedule);
         render(state.getData());
@@ -99,17 +105,28 @@ final class MessageBlock extends Panel {
         final Visibility.VisibleMessage next = view instanceof Visibility.VisibleMessage message ? message : null;
         final String privacy = next == null ? "" : next.authorIp().map(value -> " · IP: " + value).orElse("");
         if (quoteNumber != null) {
-            quoteNumber.setDisabledFlag(next == null);
+            if (next == null) {
+                quoteNumber.hide();
+            } else {
+                quoteNumber.show();
+            }
         }
-        header.setText((quoteNumber == null ? number : "") + privacy + (next == null || next.hidden() ? " · " + texts.getString("message.hidden") : ""));
+        if (quoteNumber != null && next == null) {
+            header.setText(number);
+        } else {
+            header.setText((quoteNumber == null ? number : "") + privacy
+                    + (next == null || next.hidden() ? " · " + texts.getString("message.hidden") : ""));
+        }
         if (displayed != null && next != null && displayed.id().equals(next.id())
                 && displayed.image().equals(next.image()) && displayed.thumbnail().equals(next.thumbnail())
                 && displayed.body().equals(next.body())) {
             // A moderator's flag update changes the header only; keep the authorized image and focus.
             displayed = next;
+            updateBacklinks();
             return;
         }
         displayed = next;
+        updateBacklinks();
         closeImage();
         while (content.getChildCount() != 0) {
             content.getChild(0).dispose();
@@ -147,6 +164,26 @@ final class MessageBlock extends Panel {
         if (markdown != null) {
             // The reference index may retract access before the next page-model update.
             markdown.setText(references.getData().map(MessageReferences.Display::markdown).orElse(""));
+        }
+    }
+
+    private void updateBacklinks() {
+        final var links = displayed == null ? List.<MessageReferences.Link>of()
+                : references.getData().map(MessageReferences.Display::incoming).orElse(List.of());
+        if (shownLinks.equals(links)) {
+            return;
+        }
+        shownLinks = links;
+        while (backlinks.getChildCount() != 0) {
+            backlinks.getChild(0).dispose();
+        }
+        if (!links.isEmpty()) {
+            final var row = new Section(new TextWidget(texts.getString("message.backlinks") + " "));
+            for (var link : links) {
+                row.add(new Link(">>" + link.number(), link.address()));
+                row.add(new TextWidget(" "));
+            }
+            backlinks.add(row);
         }
     }
 

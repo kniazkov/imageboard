@@ -72,6 +72,8 @@ final class ThreadPage implements Page {
         root.add(view);
         final Listener<Visibility.ThreadView> listener = view::apply;
         view.apply(data.getData());
+        // Initial address selects once; live records and history do not reissue a scroll.
+        view.highlight(root, parseMessage(context.parameters));
         data.addListener(listener);
         root.onClose(() -> {
             data.removeListener(listener);
@@ -89,6 +91,16 @@ final class ThreadPage implements Page {
             return value.equals(id.toString()) ? id : null;
         } catch (IllegalArgumentException invalid) {
             return null;
+        }
+    }
+
+    private static int parseMessage(Map<String, String> parameters) {
+        final String value = parameters.getOrDefault("message", "");
+        try {
+            final int number = Integer.parseInt(value);
+            return number > 0 && value.equals(Integer.toString(number)) ? number : 0;
+        } catch (NumberFormatException invalid) {
+            return 0;
         }
     }
 
@@ -115,6 +127,16 @@ final class ThreadPage implements Page {
             add(replies);
             // The response form lives outside the keyed reply list to keep browser focus and draft state.
             add(form);
+        }
+
+        void highlight(RootWidget root, int number) {
+            if (visible && number > 0) {
+                final MessageBlock opener = first.find(number);
+                final MessageBlock target = opener == null ? replies.find(number) : opener;
+                if (target != null) {
+                    root.scrollIntoView(target, true);
+                }
+            }
         }
 
         void apply(Visibility.ThreadView snapshot) {
