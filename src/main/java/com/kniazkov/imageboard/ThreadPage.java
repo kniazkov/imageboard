@@ -19,6 +19,7 @@ import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.function.Consumer;
+import java.util.function.BiFunction;
 
 /** Direct thread page using the same role-filtered records and message blocks as the board. */
 final class ThreadPage implements Page {
@@ -28,14 +29,21 @@ final class ThreadPage implements Page {
     private final Visibility visibility;
     private final MessageReferences references;
     private final ExecutorService updates;
+    private final ThreadPublication publication;
+    private final Moderation moderation;
+    private final BiFunction<PageContext, Consumer<Runnable>, AttachmentField> attachments;
 
     ThreadPage(Configuration configuration, ResourceBundle texts, Visibility visibility,
-               MessageReferences references, ExecutorService updates) {
+               MessageReferences references, ExecutorService updates, ThreadPublication publication,
+               Moderation moderation, BiFunction<PageContext, Consumer<Runnable>, AttachmentField> attachments) {
         this.configuration = configuration;
         this.texts = texts;
         this.visibility = visibility;
         this.references = references;
         this.updates = updates;
+        this.publication = publication;
+        this.moderation = moderation;
+        this.attachments = attachments;
     }
 
     @Override
@@ -60,7 +68,7 @@ final class ThreadPage implements Page {
             }
         };
         final var data = visibility.openThread(context, board.code(), id, schedule);
-        final var view = new ThreadView(context, schedule);
+        final var view = new ThreadView(context, id, schedule);
         root.add(view);
         final Listener<Visibility.ThreadView> listener = view::apply;
         view.apply(data.getData());
@@ -89,16 +97,23 @@ final class ThreadPage implements Page {
         private final MessageList first;
         private final MessageList replies;
         private final Panel form = new Panel();
+        private final PageContext context;
+        private final UUID id;
+        private final Consumer<Runnable> schedule;
+        private ReplyForm replyForm;
         private boolean visible;
 
-        ThreadView(PageContext context, Consumer<Runnable> schedule) {
+        ThreadView(PageContext context, UUID id, Consumer<Runnable> schedule) {
+            this.context = context;
+            this.id = id;
+            this.schedule = schedule;
             first = new MessageList(texts, references, context, schedule);
             replies = new MessageList(texts, references, context, schedule);
             heading.setHeadingLevel(HeadingLevel.H1);
             add(new Section(heading));
             add(first);
             add(replies);
-            // The future response form lives outside the keyed reply list.
+            // The response form lives outside the keyed reply list to keep browser focus and draft state.
             add(form);
         }
 
@@ -108,6 +123,9 @@ final class ThreadPage implements Page {
                     replies.setFollowPageTail(false);
                     first.apply(List.of());
                     replies.apply(List.of());
+                    if (replyForm != null) {
+                        replyForm.setThreadVisible(false);
+                    }
                     form.hide();
                     visible = false;
                 }
@@ -123,6 +141,12 @@ final class ThreadPage implements Page {
             replies.apply(hasOpener ? messages.subList(1, messages.size()) : messages);
             if (!visible) {
                 visible = true;
+                if (replyForm == null) {
+                    replyForm = new ReplyForm(configuration, texts, publication, moderation.open(context, schedule),
+                            context, id, attachments.apply(context, schedule));
+                    form.add(replyForm);
+                }
+                replyForm.setThreadVisible(true);
                 form.show();
                 // Only future append operations follow the tail, never the first paint or a restore.
                 replies.setFollowPageTail(true);

@@ -38,7 +38,8 @@ public final class ThreadPageTest {
         Files.writeString(configPath, Files.readString(Path.of("imageboard.json")).replace("\"capacity\": 100", "\"capacity\": 1"));
         final var config = Configuration.load(configPath);
         try (BoardData data = BoardData.open(config.storage().database());
-             var updates = Executors.newSingleThreadExecutor()) {
+             var updates = Executors.newSingleThreadExecutor();
+             var uploads = Executors.newSingleThreadScheduledExecutor()) {
             final var policy = new Moderation(data, config.moderatorIp());
             final var service = new ThreadPublication(config, data, policy);
             final var visibility = new Visibility(data, policy);
@@ -51,8 +52,10 @@ public final class ThreadPageTest {
             service.prepare(visitor, "b").publish("More recent", "Other", List.of(image));
             visitor.parameters = admin.parameters = Map.of("board", "b", "thread", id.toString());
             try (var references = new MessageReferences(data, policy)) {
-                final var page = new ThreadPage(config, ResourceBundle.getBundle("imageboard", Locale.ENGLISH),
-                        visibility, references, updates);
+                final var texts = ResourceBundle.getBundle("imageboard", Locale.ENGLISH);
+                final var page = new ThreadPage(config, texts, visibility, references, updates, service, policy,
+                        (context, schedule) -> new AttachmentField(service.images(), policy, context, texts,
+                                config.images().maxUploadBytes(), uploads, schedule));
                 final var reader = new RootWidget();
                 final var moderator = new RootWidget();
                 final var replacement = new RootWidget();
@@ -61,12 +64,15 @@ public final class ThreadPageTest {
                     page.create(moderator, admin);
                     assertEquals("Original", title(reader));
                     final var first = panel(reader, 1).getChild(0);
+                    final var form = panel(reader, 3).getChild(0);
+                    assertTrue(form instanceof ReplyForm);
                     service.prepareReply(visitor, id).publish("Reply 1", List.of());
                     await(updates);
                     final var reply = panel(reader, 2).getChild(0);
                     service.prepareReply(visitor, id).publish("Reply 2", List.of());
                     await(updates);
                     assertSame(first, panel(reader, 1).getChild(0));
+                    assertSame(form, panel(reader, 3).getChild(0));
                     assertSame(reply, panel(reader, 2).getChild(0));
                     assertEquals(2, panel(reader, 2).getChildCount());
                     assertEquals(2, panel(moderator, 2).getChildCount());
