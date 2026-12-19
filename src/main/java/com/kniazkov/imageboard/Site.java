@@ -81,7 +81,8 @@ final class Site implements AutoCloseable {
             references = new MessageReferences(records, moderation);
             app.onClose(references::close);
             app.onClose(updates::shutdownNow);
-            app.addPage(ThreadPage.ROUTE, new ThreadPage(config, presentation, visibility, references, updates));
+            app.addPage(ThreadPage.ROUTE, new ThreadPage(config, presentation, visibility, references, updates, threads, moderation,
+                    this::attachmentField));
             for (BoardConfiguration board : config.boards()) {
                 app.addPage(board.code(), new BoardPage(config, labels, board, moderation, updates));
             }
