@@ -80,6 +80,7 @@ final class NewThreadForm extends Panel {
         add(new Section(new TextWidget(titleLabel)));
         add(new Section(titleField));
         add(new Section(new TextWidget(bodyLabel)));
+        add(FormatToolbar.create(bodyField, texts));
         add(new Section(bodyField));
         add(attachment);
         add(new Section(hint));

@@ -133,6 +133,13 @@ final class ThreadPage implements Page {
                         ? "thread.hidden" : "thread.missing"));
                 return;
             }
+            if (replyForm == null) {
+                replyForm = new ReplyForm(configuration, texts, publication, moderation.open(context, schedule),
+                        context, id, attachments.apply(context, schedule));
+                form.add(replyForm);
+                first.setReplyEditor(replyForm.editor());
+                replies.setReplyEditor(replyForm.editor());
+            }
             heading.setText(thread.summary().title());
             final List<Visibility.MessageView> messages = thread.messages();
             final Visibility.MessageView opener = messages.isEmpty() ? null : messages.getFirst();
@@ -141,11 +148,6 @@ final class ThreadPage implements Page {
             replies.apply(hasOpener ? messages.subList(1, messages.size()) : messages);
             if (!visible) {
                 visible = true;
-                if (replyForm == null) {
-                    replyForm = new ReplyForm(configuration, texts, publication, moderation.open(context, schedule),
-                            context, id, attachments.apply(context, schedule));
-                    form.add(replyForm);
-                }
                 replyForm.setThreadVisible(true);
                 form.show();
                 // Only future append operations follow the tail, never the first paint or a restore.
