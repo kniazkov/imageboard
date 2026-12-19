@@ -65,6 +65,11 @@ final class AttachmentField extends Panel {
         loader.setMultipleInputFlag(false);
         loader.setAcceptedFiles(".jpg,.jpeg,.png,.gif,.heic,.heif,image/jpeg,image/png,image/gif,image/heic,image/heif");
         loader.onSelect(this::select);
+        loader.onRejected(rejection -> {
+            // An oversized replacement never reaches onSelect, but still supersedes the old draft.
+            discardSelection();
+            show(moderation.canPublish(context) ? Stage.FAILED : Stage.BLOCKED, 0);
+        });
         clear = new Button(texts.getString("upload.clear"));
         clear.onClick(event -> reset());
         add(new Section(loader, clear));

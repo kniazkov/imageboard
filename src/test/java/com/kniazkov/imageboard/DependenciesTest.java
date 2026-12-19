@@ -31,7 +31,7 @@ public final class DependenciesTest {
 
     @Test
     public void loadsExactlyOneWidgetsRuntime() throws Exception {
-        assertEquals("0.2.4", ReleaseInfo.version());
+        assertEquals("0.2.5", ReleaseInfo.version());
         final String resource = RootWidget.class.getName().replace('.', '/') + ".class";
         // The full Widgets JAR already includes these classes; split modules would duplicate them.
         assertEquals(1, Collections.list(RootWidget.class.getClassLoader().getResources(resource)).size());
