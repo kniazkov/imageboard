@@ -33,6 +33,11 @@ final class MessageList extends Panel {
         replyEditor = editor;
     }
 
+    MessageBlock find(int number) {
+        final Slot slot = slots.get(number);
+        return slot == null ? null : slot.widget();
+    }
+
     void apply(List<Visibility.MessageView> rows) {
         final var wanted = rows.stream().map(Visibility.MessageView::number).collect(Collectors.toSet());
         slots.entrySet().removeIf(entry -> {
