@@ -10,6 +10,8 @@ import com.kniazkov.widgets.base.PublicDocument;
 import com.kniazkov.widgets.base.PublicPage;
 import com.kniazkov.widgets.base.Server;
 import com.kniazkov.widgets.common.Listener;
+import com.kniazkov.widgets.view.Button;
+import com.kniazkov.widgets.view.Panel;
 import com.kniazkov.widgets.view.RootWidget;
 import com.kniazkov.widgets.view.Section;
 import com.kniazkov.widgets.view.TextWidget;
@@ -212,6 +214,22 @@ final class Site implements AutoCloseable {
                 access.close();
             });
             root.add(new Section(hint));
+            final var create = new Button(presentation.getString("thread.create"));
+            final var trigger = new Section(create);
+            final var controls = new Panel(trigger);
+            create.setDisabledFlag(!access.getData());
+            final Listener<Boolean> enableCreate = allowed -> create.setDisabledFlag(!allowed);
+            access.addListener(enableCreate);
+            root.onClose(() -> access.removeListener(enableCreate));
+            create.onClick(event -> {
+                if (access.getData() && controls.getChild(0) == trigger) {
+                    controls.add(new NewThreadForm(root, config, presentation, board.code(),
+                            threads.prepare(context, board.code()), access, attachmentField(context, schedule)));
+                    trigger.remove();
+                    // Keep the form outside BoardOverview so reordering never retires this draft.
+                }
+            });
+            root.add(controls);
             root.add(new BoardOverview(visibility, references, board, context, presentation,
                     config.threadsPerPage(), schedule));
         }
