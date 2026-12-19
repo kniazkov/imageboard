@@ -5,6 +5,7 @@ package com.kniazkov.imageboard;
 
 import com.kniazkov.widgets.base.PageContext;
 import com.kniazkov.widgets.view.Panel;
+import com.kniazkov.widgets.view.TextArea;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -19,12 +20,17 @@ final class MessageList extends Panel {
     private final MessageReferences references;
     private final PageContext context;
     private final Consumer<Runnable> schedule;
+    private TextArea replyEditor;
 
     MessageList(ResourceBundle texts, MessageReferences references, PageContext context, Consumer<Runnable> schedule) {
         this.texts = texts;
         this.references = references;
         this.context = context;
         this.schedule = schedule;
+    }
+
+    void setReplyEditor(TextArea editor) {
+        replyEditor = editor;
     }
 
     void apply(List<Visibility.MessageView> rows) {
@@ -45,7 +51,7 @@ final class MessageList extends Panel {
                 present.state().setData(message);
             } else {
                 final var state = new MessageBlock.State(message);
-                final var widget = new MessageBlock(state, texts, references, context, schedule);
+                final var widget = new MessageBlock(state, texts, references, context, schedule, replyEditor);
                 slots.put(message.number(), new Slot(state, widget));
                 if (index == getChildCount()) {
                     add(widget);

@@ -81,11 +81,16 @@ final class ReplyForm extends Panel {
             attachment.readyToSubmit(true).removeListener(update);
         });
         add(new Section(heading));
+        add(FormatToolbar.create(input, texts));
         add(new Section(input));
         add(attachment);
         add(new Section(hint));
         add(new Section(submit));
         refresh();
+    }
+
+    TextArea editor() {
+        return input;
     }
 
     void setThreadVisible(boolean value) {

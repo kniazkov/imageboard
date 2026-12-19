@@ -4,6 +4,8 @@
 package com.kniazkov.imageboard;
 
 import com.kniazkov.widgets.base.PageContext;
+import com.kniazkov.widgets.client.EditSelection;
+import com.kniazkov.widgets.view.TextArea;
 import com.kniazkov.widgets.common.BorderStyle;
 import com.kniazkov.widgets.common.BoxSizing;
 import com.kniazkov.widgets.common.Color;
@@ -29,6 +31,7 @@ final class MessageBlock extends Panel {
     private static final Color SURFACE = new Color(248, 249, 251);
     private final State state;
     private final ResourceBundle texts;
+    private final Button quoteNumber;
     private final TextWidget header = new TextWidget("");
     private final Panel content = new Panel();
     private final Panel extras = new Panel();
@@ -46,6 +49,11 @@ final class MessageBlock extends Panel {
 
     MessageBlock(State state, ResourceBundle texts, MessageReferences referenceIndex, PageContext context,
                  Consumer<Runnable> schedule) {
+        this(state, texts, referenceIndex, context, schedule, null);
+    }
+
+    MessageBlock(State state, ResourceBundle texts, MessageReferences referenceIndex, PageContext context,
+                 Consumer<Runnable> schedule, TextArea replyEditor) {
         this.state = state;
         this.texts = texts;
         final var style = Panel.getDefaultStyle().derive();
@@ -56,7 +64,17 @@ final class MessageBlock extends Panel {
         style.setMargin(0, 0, 8, 0);
         style.setPadding(10);
         setStyle(style);
-        add(new Section(header));
+        if (replyEditor == null) {
+            quoteNumber = null;
+            add(new Section(header));
+        } else {
+            final int number = state.getData().number();
+            quoteNumber = new Button("№" + number);
+            quoteNumber.setAccessibleName(texts.getString("format.reference").formatted(number));
+            // Spaces delimit the reference even between '>' and letters or digits in a draft.
+            quoteNumber.onClickOnClient(EditSelection.insert(replyEditor, " >>" + number + " ", true));
+            add(new Section(quoteNumber, header));
+        }
         add(content);
         add(extras);
         references = referenceIndex.open(context, state.getData().number(), schedule);
@@ -80,7 +98,10 @@ final class MessageBlock extends Panel {
         final String number = "№" + view.number();
         final Visibility.VisibleMessage next = view instanceof Visibility.VisibleMessage message ? message : null;
         final String privacy = next == null ? "" : next.authorIp().map(value -> " · IP: " + value).orElse("");
-        header.setText(number + privacy + (next == null || next.hidden() ? " · " + texts.getString("message.hidden") : ""));
+        if (quoteNumber != null) {
+            quoteNumber.setDisabledFlag(next == null);
+        }
+        header.setText((quoteNumber == null ? number : "") + privacy + (next == null || next.hidden() ? " · " + texts.getString("message.hidden") : ""));
         if (displayed != null && next != null && displayed.id().equals(next.id())
                 && displayed.image().equals(next.image()) && displayed.thumbnail().equals(next.thumbnail())
                 && displayed.body().equals(next.body())) {
