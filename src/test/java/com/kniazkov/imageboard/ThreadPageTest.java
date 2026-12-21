@@ -75,7 +75,7 @@ public final class ThreadPageTest {
                     assertSame(form, panel(reader, 3).getChild(0));
                     assertSame(reply, panel(reader, 2).getChild(0));
                     assertEquals(2, panel(reader, 2).getChildCount());
-                    assertEquals(2, panel(moderator, 2).getChildCount());
+                    assertEquals(2, panel(moderator, 3).getChildCount());
                     policy.setThreadHidden(admin, id, true);
                     await(updates);
                     assertEquals("Thread hidden", title(reader));
@@ -92,7 +92,7 @@ public final class ThreadPageTest {
                     service.prepareReply(visitor, id).publish("Reply 3", List.of());
                     await(updates);
                     assertEquals(3, panel(replacement, 2).getChildCount());
-                    assertEquals(3, panel(moderator, 2).getChildCount());
+                    assertEquals(3, panel(moderator, 3).getChildCount());
                 } finally {
                     reader.closePage();
                     moderator.closePage();

@@ -232,7 +232,7 @@ final class Site implements AutoCloseable {
             });
             root.add(controls);
             root.add(new BoardOverview(visibility, references, board, context, presentation,
-                    config.threadsPerPage(), schedule));
+                    config.threadsPerPage(), schedule, moderation));
         }
     }
 }
