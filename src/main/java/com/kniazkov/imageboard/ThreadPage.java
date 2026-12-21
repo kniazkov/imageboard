@@ -118,6 +118,7 @@ final class ThreadPage implements Page {
         private final Set<Integer> localTargets = new HashSet<>();
         private final Consumer<Runnable> schedule;
         private ReplyForm replyForm;
+        private final VisibilityControl threadControl;
         private boolean visible;
 
         ThreadView(RootWidget root, PageContext context, String board, UUID id, Consumer<Runnable> schedule) {
@@ -130,6 +131,16 @@ final class ThreadPage implements Page {
             replies = new MessageList(texts, references, context, schedule);
             heading.setHeadingLevel(HeadingLevel.H1);
             add(new Section(heading));
+            if (moderation.isModerator(context)) {
+                first.enableModeration(moderation);
+                replies.enableModeration(moderation);
+                threadControl = new VisibilityControl(texts, "thread",
+                        value -> moderation.setThreadHidden(context, id, value));
+                threadControl.hide();
+                add(threadControl);
+            } else {
+                threadControl = null;
+            }
             add(first);
             add(replies);
             // The response form lives outside the keyed reply list to keep browser focus and draft state.
@@ -195,6 +206,10 @@ final class ThreadPage implements Page {
                 replies.setReplyEditor(replyForm.editor());
             }
             heading.setText(thread.summary().title());
+            if (threadControl != null) {
+                threadControl.setHiddenState(thread.summary().hidden());
+                threadControl.show();
+            }
             final List<Visibility.MessageView> messages = thread.messages();
             final Visibility.MessageView opener = messages.isEmpty() ? null : messages.getFirst();
             final boolean hasOpener = opener != null && opener.number() == thread.summary().firstNumber();

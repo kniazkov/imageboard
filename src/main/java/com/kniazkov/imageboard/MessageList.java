@@ -21,6 +21,7 @@ final class MessageList extends Panel {
     private final PageContext context;
     private final Consumer<Runnable> schedule;
     private TextArea replyEditor;
+    private Moderation moderation;
 
     MessageList(ResourceBundle texts, MessageReferences references, PageContext context, Consumer<Runnable> schedule) {
         this.texts = texts;
@@ -31,6 +32,12 @@ final class MessageList extends Panel {
 
     void setReplyEditor(TextArea editor) {
         replyEditor = editor;
+    }
+
+    void enableModeration(Moderation service) {
+        if (service.isModerator(context)) {
+            moderation = service;
+        }
     }
 
     MessageBlock find(int number) {
@@ -54,10 +61,20 @@ final class MessageList extends Panel {
             if (present != null) {
                 // Both feeds are ordered by global number, so existing widgets stay in relative order.
                 present.state().setData(message);
+                if (present.control() != null && message instanceof Visibility.VisibleMessage visible) {
+                    present.control().setHiddenState(visible.hidden());
+                }
             } else {
                 final var state = new MessageBlock.State(message);
                 final var widget = new MessageBlock(state, texts, references, context, schedule, replyEditor);
-                slots.put(message.number(), new Slot(state, widget));
+                VisibilityControl control = null;
+                if (moderation != null && message instanceof Visibility.VisibleMessage visible) {
+                    control = new VisibilityControl(texts, "message",
+                            value -> moderation.setMessageHidden(context, visible.id(), value));
+                    control.setHiddenState(visible.hidden());
+                    widget.add(control);
+                }
+                slots.put(message.number(), new Slot(state, widget, control));
                 if (index == getChildCount()) {
                     add(widget);
                 } else {
@@ -67,5 +84,5 @@ final class MessageList extends Panel {
         }
     }
 
-    private record Slot(MessageBlock.State state, MessageBlock widget) { }
+    private record Slot(MessageBlock.State state, MessageBlock widget, VisibilityControl control) { }
 }

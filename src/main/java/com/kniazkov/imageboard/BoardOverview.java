@@ -27,6 +27,7 @@ final class BoardOverview extends Panel {
     private final ResourceBundle texts;
     private final Consumer<Runnable> schedule;
     private final int step;
+    private final Moderation moderation;
     private final Panel cards = new Panel();
     private final Map<UUID, ThreadCard> byId = new HashMap<>();
     private final Button more;
@@ -37,7 +38,13 @@ final class BoardOverview extends Panel {
 
     BoardOverview(Visibility visibility, MessageReferences references, BoardConfiguration board, PageContext context,
                   ResourceBundle texts, int step, Consumer<Runnable> schedule) {
+        this(visibility, references, board, context, texts, step, schedule, null);
+    }
+
+    BoardOverview(Visibility visibility, MessageReferences references, BoardConfiguration board, PageContext context,
+                  ResourceBundle texts, int step, Consumer<Runnable> schedule, Moderation moderation) {
         this.visibility = visibility;
+        this.moderation = moderation;
         this.references = references;
         this.board = board;
         this.context = context;
@@ -122,6 +129,7 @@ final class BoardOverview extends Panel {
 
     private final class ThreadCard extends Panel {
         private final Link title;
+        private final VisibilityControl threadControl;
         private final TextWidget hidden = new TextWidget("");
         private final TextWidget omissions = new TextWidget("");
         private final Section omissionLine = new Section(omissions);
@@ -131,6 +139,15 @@ final class BoardOverview extends Panel {
         ThreadCard(Visibility.ThreadSummary thread) {
             title = new Link(thread.title(), MessageReferences.threadAddress(board.code(), thread.id(), thread.firstNumber()));
             add(new Section(title, hidden));
+            if (moderation != null && moderation.isModerator(context)) {
+                threadControl = new VisibilityControl(texts, "thread",
+                        value -> moderation.setThreadHidden(context, thread.id(), value));
+                add(threadControl);
+                first.enableModeration(moderation);
+                replies.enableModeration(moderation);
+            } else {
+                threadControl = null;
+            }
             add(first);
             add(omissionLine);
             add(replies);
@@ -138,6 +155,9 @@ final class BoardOverview extends Panel {
 
         void apply(Visibility.ThreadPreview preview) {
             title.setText(preview.thread().title());
+            if (threadControl != null) {
+                threadControl.setHiddenState(preview.thread().hidden());
+            }
             hidden.setText(preview.thread().hidden() ? " · " + texts.getString("thread.hidden") : "");
             first.apply(List.of(preview.first()));
             final int count = preview.omitted();

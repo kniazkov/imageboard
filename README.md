@@ -103,3 +103,10 @@ including selection and any prepared image. The message number button still inse
 цель однократно прокручивается и подсвечивается; отсутствующая цель не вызывает
 прокрутку. Ссылки внутри треда сохраняют черновик ответа, выделение и вложение.
 Кнопка с номером сообщения по-прежнему вставляет ссылку в редактор.
+
+Moderators can hide or restore a whole thread or an individual message on either
+the board or the thread page. These are separate settings: restoring a thread
+does not restore its individually hidden replies.
+
+Модератор может скрыть или восстановить тред целиком либо отдельное сообщение
+на доске и в треде. Восстановление треда не восстанавливает отдельно скрытые ответы.
