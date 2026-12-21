@@ -6,9 +6,7 @@ package com.kniazkov.imageboard;
 import com.kniazkov.widgets.base.PageContext;
 import com.kniazkov.widgets.common.Listener;
 import com.kniazkov.widgets.view.Button;
-import com.kniazkov.widgets.view.HeadingLevel;
 import com.kniazkov.widgets.view.Panel;
-import com.kniazkov.widgets.view.Section;
 import com.kniazkov.widgets.view.TextArea;
 import com.kniazkov.widgets.view.TextWidget;
 import java.io.IOException;
@@ -33,13 +31,12 @@ final class ReplyForm extends Panel {
 
     ReplyForm(Configuration config, ResourceBundle texts, ThreadPublication publication, Moderation.Publication access,
               PageContext context, UUID thread, AttachmentField attachment) {
+        setStyle(PageSpacing.composer());
         this.texts = texts;
         this.attachment = attachment;
         this.access = access;
         maxLength = config.text().maxMessageChars();
         final String label = texts.getString("reply.body");
-        final var heading = new TextWidget(label);
-        heading.setHeadingLevel(HeadingLevel.H2);
         input.setAccessibleName(label);
         submit = new Button(texts.getString("reply.submit"));
         input.onTextInput(value -> {
@@ -80,12 +77,11 @@ final class ReplyForm extends Panel {
             attachment.readyToSubmit(false).removeListener(update);
             attachment.readyToSubmit(true).removeListener(update);
         });
-        add(new Section(heading));
         add(FormatToolbar.create(input, texts));
-        add(new Section(input));
+        add(PageSpacing.field("reply-body", label, input));
         add(attachment);
-        add(new Section(hint));
-        add(new Section(submit));
+        add(PageSpacing.row(0, 0, hint));
+        add(PageSpacing.row(8, 0, submit));
         refresh();
     }
 

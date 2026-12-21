@@ -6,7 +6,8 @@ package com.kniazkov.imageboard;
 import com.kniazkov.widgets.base.PageContext;
 import com.kniazkov.widgets.view.Markdown;
 import com.kniazkov.widgets.view.Panel;
-import com.kniazkov.widgets.view.ResponsiveGrid;
+import com.kniazkov.widgets.view.Stack;
+import com.kniazkov.widgets.view.Button;
 import com.kniazkov.widgets.view.Section;
 import com.kniazkov.widgets.view.TextWidget;
 import java.awt.image.BufferedImage;
@@ -59,7 +60,13 @@ public final class MessageBlockTest {
                 try {
                     assertEquals("№1", header(both));
                     assertEquals("№1 · IP: 127.0.0.2", header(adminBlock));
-                    assertTrue(content(both).getChild(0) instanceof ResponsiveGrid);
+                    final var layout = (Stack) content(both).getChild(0);
+                    assertEquals(2, layout.getChildCount());
+                    final var thumb = (Panel) layout.getChild(0);
+                    final var imageButton = (Button) ((Section) thumb.getChild(0)).getChild(0);
+                    assertEquals(144, imageButton.getWidth().getPixels());
+                    assertEquals(108, imageButton.getHeight().getPixels());
+                    assertTrue(((Panel) layout.getChild(1)).getChild(0) instanceof Markdown);
                     assertTrue(content(text).getChild(0) instanceof Markdown);
                     assertTrue(content(attachment).getChild(0) instanceof Section);
                     assertEquals(1, content(attachment).getChildCount());

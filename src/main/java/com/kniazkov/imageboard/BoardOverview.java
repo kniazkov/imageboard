@@ -138,7 +138,7 @@ final class BoardOverview extends Panel {
 
         ThreadCard(Visibility.ThreadSummary thread) {
             title = new Link(thread.title(), MessageReferences.threadAddress(board.code(), thread.id(), thread.firstNumber()));
-            add(new Section(title, hidden));
+            add(PageSpacing.row(8, 8, title, hidden));
             if (moderation != null && moderation.isModerator(context)) {
                 threadControl = new VisibilityControl(texts, "thread",
                         value -> moderation.setThreadHidden(context, thread.id(), value));

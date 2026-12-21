@@ -117,11 +117,17 @@ public final class ThreadPageTest {
     }
 
     private static String title(RootWidget root) {
-        final var body = (Panel) root.getChild(1);
+        final var body = body(root);
         return ((TextWidget) ((Section) body.getChild(0)).getChild(0)).getText();
     }
 
+    private static Panel body(RootWidget root) {
+        final var frame = (Panel) root.getChild(0);
+        final var column = (Panel) frame.getChild(0);
+        return (Panel) column.getChild(1);
+    }
+
     private static Panel panel(RootWidget root, int index) {
-        return (Panel) ((Panel) root.getChild(1)).getChild(index);
+        return (Panel) body(root).getChild(index);
     }
 }

@@ -9,6 +9,7 @@ import com.kniazkov.widgets.controller.UploadEvent;
 import com.kniazkov.widgets.view.FileLoader;
 import com.kniazkov.widgets.view.RootWidget;
 import com.kniazkov.widgets.view.Section;
+import com.kniazkov.widgets.view.Stack;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -119,7 +120,8 @@ public final class AttachmentFieldTest {
     }
 
     private static void send(RootWidget root, AttachmentField field, Options options, int id, byte[] bytes, String name) {
-        final var loader = (FileLoader) ((Section) field.getChild(0)).getChild(0);
+        final var actions = (Stack) field.getChild(0);
+        final var loader = (FileLoader) ((Section) actions.getChild(0)).getChild(0);
         final var event = new UploadEvent();
         event.fileId = id;
         event.name = name;
