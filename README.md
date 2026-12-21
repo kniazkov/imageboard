@@ -95,10 +95,11 @@ JPEG, PNG, GIF и HEIC распознаются по содержимому. В�
 Message links open the exact post on its full thread page, including replies omitted
 from a preview. Backlinks below posts update live and respect each viewer's access.
 Opening a link scrolls and briefly highlights the target once; a missing post does
-not move the page. Retaining the current reply editor during same-thread navigation
-is separately tracked in #49.
+not move the page. Within the same thread, text links and backlinks keep the reply draft,
+including selection and any prepared image. The message number button still inserts a reference.
 
 Ссылки открывают конкретное сообщение на полной странице треда, даже если ответа
 нет в предпросмотре. Обратные ссылки обновляются с учётом прав читателя. При входе
 цель однократно прокручивается и подсвечивается; отсутствующая цель не вызывает
-прокрутку. Сохранение редактора при переходе внутри треда вынесено в #49.
+прокрутку. Ссылки внутри треда сохраняют черновик ответа, выделение и вложение.
+Кнопка с номером сообщения по-прежнему вставляет ссылку в редактор.

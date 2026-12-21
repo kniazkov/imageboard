@@ -12,6 +12,8 @@ import com.kniazkov.widgets.view.Panel;
 import com.kniazkov.widgets.view.RootWidget;
 import com.kniazkov.widgets.view.Section;
 import com.kniazkov.widgets.view.TextWidget;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.List;
 import java.util.Map;
 import java.util.ResourceBundle;
@@ -68,7 +70,7 @@ final class ThreadPage implements Page {
             }
         };
         final var data = visibility.openThread(context, board.code(), id, schedule);
-        final var view = new ThreadView(context, id, schedule);
+        final var view = new ThreadView(root, context, board.code(), id, schedule);
         root.add(view);
         final Listener<Visibility.ThreadView> listener = view::apply;
         view.apply(data.getData());
@@ -110,12 +112,17 @@ final class ThreadPage implements Page {
         private final MessageList replies;
         private final Panel form = new Panel();
         private final PageContext context;
+        private final RootWidget root;
+        private final String board;
         private final UUID id;
+        private final Set<Integer> localTargets = new HashSet<>();
         private final Consumer<Runnable> schedule;
         private ReplyForm replyForm;
         private boolean visible;
 
-        ThreadView(PageContext context, UUID id, Consumer<Runnable> schedule) {
+        ThreadView(RootWidget root, PageContext context, String board, UUID id, Consumer<Runnable> schedule) {
+            this.root = root;
+            this.board = board;
             this.context = context;
             this.id = id;
             this.schedule = schedule;
@@ -139,9 +146,34 @@ final class ThreadPage implements Page {
             }
         }
 
+        private void refreshLinks(List<Visibility.MessageView> messages) {
+            final Set<Integer> allowed = new HashSet<>();
+            for (var message : messages) {
+                if (message instanceof Visibility.VisibleMessage visibleMessage && visibleMessage.thread().equals(id)) {
+                    allowed.add(message.number());
+                }
+            }
+            // Register only mounted role-visible messages. A placeholder remains a direct route, not a local alias.
+            localTargets.removeIf(number -> {
+                if (allowed.contains(number)) {
+                    return false;
+                }
+                root.unregisterPageLink(MessageReferences.threadAddress(board, id, number));
+                return true;
+            });
+            for (int number : allowed) {
+                if (localTargets.add(number)) {
+                    final MessageBlock opener = first.find(number);
+                    final MessageBlock target = opener == null ? replies.find(number) : opener;
+                    root.registerPageLink(MessageReferences.threadAddress(board, id, number), target, true);
+                }
+            }
+        }
+
         void apply(Visibility.ThreadView snapshot) {
             if (!(snapshot instanceof Visibility.VisibleThread thread)) {
                 if (visible) {
+                    refreshLinks(List.of());
                     replies.setFollowPageTail(false);
                     first.apply(List.of());
                     replies.apply(List.of());
@@ -168,6 +200,7 @@ final class ThreadPage implements Page {
             final boolean hasOpener = opener != null && opener.number() == thread.summary().firstNumber();
             first.apply(hasOpener ? List.of(opener) : List.of());
             replies.apply(hasOpener ? messages.subList(1, messages.size()) : messages);
+            refreshLinks(messages);
             if (!visible) {
                 visible = true;
                 replyForm.setThreadVisible(true);
