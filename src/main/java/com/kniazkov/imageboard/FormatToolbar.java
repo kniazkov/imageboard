@@ -28,7 +28,9 @@ final class FormatToolbar {
 
     static Stack create(TextArea editor, ResourceBundle texts) {
         final var toolbar = new Stack(Stack.Direction.HORIZONTAL);
-        toolbar.setGap(4);
+        toolbar.setGap(6);
+        toolbar.setWrap(true);
+        toolbar.setAlignment(Stack.Alignment.START);
         for (Format format : FORMATS) {
             final var button = new Button(texts.getString("format." + format.name()));
             // Edit and flush on the local client before any subsequent Publish event.

@@ -56,9 +56,10 @@ final class ThreadPage implements Page {
         final UUID id = parseId(context.parameters);
         final Link back = board == null ? new Link(texts.getString("home"), "/")
                 : new Link(texts.getString("thread.back") + " " + board.title(), board.route());
-        root.add(new Section(back));
+        final Panel column = PageSpacing.readingColumn(root);
+        column.add(PageSpacing.row(0, 12, back));
         if (board == null || id == null) {
-            root.add(new Section(new TextWidget(texts.getString("thread.missing"))));
+            column.add(new Section(new TextWidget(texts.getString("thread.missing"))));
             return;
         }
         final Consumer<Runnable> schedule = action -> {
@@ -71,7 +72,7 @@ final class ThreadPage implements Page {
         };
         final var data = visibility.openThread(context, board.code(), id, schedule);
         final var view = new ThreadView(root, context, board.code(), id, schedule);
-        root.add(view);
+        column.add(view);
         final Listener<Visibility.ThreadView> listener = view::apply;
         view.apply(data.getData());
         // Initial address selects once; live records and history do not reissue a scroll.
@@ -130,7 +131,7 @@ final class ThreadPage implements Page {
             first = new MessageList(texts, references, context, schedule);
             replies = new MessageList(texts, references, context, schedule);
             heading.setHeadingLevel(HeadingLevel.H1);
-            add(new Section(heading));
+            add(PageSpacing.row(0, 12, heading));
             if (moderation.isModerator(context)) {
                 first.enableModeration(moderation);
                 replies.enableModeration(moderation);

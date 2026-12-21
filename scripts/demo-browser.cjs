@@ -102,6 +102,21 @@ async function scenario(engine, language, width) {
         await board.goto(origin + "/b");
         const first = await newThread(author, "First thread", "Synthetic opener");
         await board.getByText("First thread", {exact: true}).waitFor();
+        // The image must fit its button. A mobile preview wraps below it; desktop reserves only the 12 px gap.
+        for (const page of [author, board]) {
+            const imageButton = button(page, t("Open image", "Открыть изображение")).first();
+            const image = imageButton.locator("img");
+            await image.evaluate(node => node.decode());
+            const frame = await imageButton.boundingBox();
+            const photo = await image.boundingBox();
+            const text = await page.getByText("Synthetic opener", {exact: true}).boundingBox();
+            assert(frame && photo && text);
+            assert(photo.height <= frame.height + 1);
+            assert(photo.y + photo.height <= frame.y + frame.height + 1);
+            const gap = width < 500 ? text.y - frame.y - frame.height : text.x - frame.x - frame.width;
+            assert(Math.abs(gap - 12) <= 1, `Unexpected image gap: ${gap}px at ${width}px`);
+            assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+        }
         await mod.goto(moderatorOrigin + first.pathname + first.search);
         await reply(author).fill("Pending local draft");
         await reply(author).focus();

@@ -214,9 +214,10 @@ final class Site implements AutoCloseable {
                 access.removeListener(updateHint);
                 access.close();
             });
-            root.add(new Section(hint));
+            final Panel column = PageSpacing.readingColumn(root);
+            column.add(new Section(hint));
             final var create = new Button(presentation.getString("thread.create"));
-            final var trigger = new Section(create);
+            final var trigger = PageSpacing.row(0, 12, create);
             final var controls = new Panel(trigger);
             create.setDisabledFlag(!access.getData());
             final Listener<Boolean> enableCreate = allowed -> create.setDisabledFlag(!allowed);
@@ -230,8 +231,8 @@ final class Site implements AutoCloseable {
                     // Keep the form outside BoardOverview so reordering never retires this draft.
                 }
             });
-            root.add(controls);
-            root.add(new BoardOverview(visibility, references, board, context, presentation,
+            column.add(controls);
+            column.add(new BoardOverview(visibility, references, board, context, presentation,
                     config.threadsPerPage(), schedule, moderation));
         }
     }

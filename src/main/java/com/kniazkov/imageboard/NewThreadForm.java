@@ -8,7 +8,6 @@ import com.kniazkov.widgets.view.Button;
 import com.kniazkov.widgets.view.InputField;
 import com.kniazkov.widgets.view.Panel;
 import com.kniazkov.widgets.view.RootWidget;
-import com.kniazkov.widgets.view.Section;
 import com.kniazkov.widgets.view.TextArea;
 import com.kniazkov.widgets.view.TextWidget;
 import java.io.IOException;
@@ -32,6 +31,7 @@ final class NewThreadForm extends Panel {
     NewThreadForm(RootWidget root, Configuration config, ResourceBundle texts, String board,
                   ThreadPublication.Confirmation publication, Moderation.Publication access,
                   AttachmentField attachment) {
+        setStyle(PageSpacing.composer());
         this.config = config;
         this.texts = texts;
         this.access = access;
@@ -77,14 +77,12 @@ final class NewThreadForm extends Panel {
             access.removeListener(refresh);
             attachment.readyToSubmit(true).removeListener(refresh);
         });
-        add(new Section(new TextWidget(titleLabel)));
-        add(new Section(titleField));
-        add(new Section(new TextWidget(bodyLabel)));
+        add(PageSpacing.field("thread-title", titleLabel, titleField));
         add(FormatToolbar.create(bodyField, texts));
-        add(new Section(bodyField));
+        add(PageSpacing.field("thread-body", bodyLabel, bodyField));
         add(attachment);
-        add(new Section(hint));
-        add(new Section(submit));
+        add(PageSpacing.row(0, 0, hint));
+        add(PageSpacing.row(8, 0, submit));
         refresh();
     }
 

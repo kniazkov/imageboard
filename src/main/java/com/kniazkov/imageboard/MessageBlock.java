@@ -18,8 +18,8 @@ import com.kniazkov.widgets.view.ImageWidget;
 import com.kniazkov.widgets.view.Markdown;
 import com.kniazkov.widgets.view.ModalPopup;
 import com.kniazkov.widgets.view.Panel;
-import com.kniazkov.widgets.view.ResponsiveGrid;
 import com.kniazkov.widgets.view.Section;
+import com.kniazkov.widgets.view.Stack;
 import com.kniazkov.widgets.view.TextWidget;
 import com.kniazkov.widgets.view.ZoomDecorator;
 import java.util.Objects;
@@ -30,12 +30,14 @@ import java.util.function.Consumer;
 
 /** Page-owned display of one role-filtered message; used in both complete threads and previews. */
 final class MessageBlock extends Panel {
+    private static final int THUMBNAIL_WIDTH = 144;
+    private static final int THUMBNAIL_HEIGHT = 108;
     private static final Color SURFACE = new Color(248, 249, 251);
     private final State state;
     private final ResourceBundle texts;
     private final Button quoteNumber;
     private final TextWidget header = new TextWidget("");
-    private final Section headerRow = new Section();
+    private final Section headerRow = PageSpacing.row(0, 8);
     private final Panel content = new Panel();
     private final Panel backlinks = new Panel();
     private List<MessageReferences.Link> shownLinks = List.of();
@@ -67,7 +69,7 @@ final class MessageBlock extends Panel {
         style.setWidth("100%");
         style.setBoxSizing(BoxSizing.BORDER_BOX);
         style.setBorderRadius(6);
-        style.setMargin(0, 0, 8, 0);
+        style.setMargin(0, 0, 0, 12);
         style.setPadding(10);
         setStyle(style);
         if (replyEditor == null) {
@@ -179,12 +181,18 @@ final class MessageBlock extends Panel {
             updateMarkdown();
         }
         if (hasImage && hasBody) {
-            // Widgets folds the tracks at narrow container widths; the one-column cases need no grid.
-            final var layout = new ResponsiveGrid();
-            layout.setColumnWidths(250, 0);
-            layout.setGap(12);
-            layout.add(thumbnail(next));
-            layout.add(markdown);
+            final int gap = 12;
+            final var layout = new Stack(Stack.Direction.HORIZONTAL);
+            layout.setAlignment(Stack.Alignment.START);
+            layout.setWrap(true);
+            layout.setGap(gap);
+            final var thumbnailStyle = Panel.getDefaultStyle().derive();
+            thumbnailStyle.setWidth(THUMBNAIL_WIDTH);
+            layout.add(new Panel(thumbnailStyle, thumbnail(next)));
+            // Reserve only the thumbnail width. If the readable text column won't fit, wrap below the image.
+            final var prose = Panel.getDefaultStyle().derive();
+            prose.setWidth(() -> "min(100%, max(360px, calc(100% - " + (THUMBNAIL_WIDTH + gap) + "px)))");
+            layout.add(new Panel(prose, markdown));
             content.add(layout);
         } else if (hasImage) {
             content.add(thumbnail(next));
@@ -211,7 +219,7 @@ final class MessageBlock extends Panel {
             backlinks.getChild(0).dispose();
         }
         if (!links.isEmpty()) {
-            final var row = new Section(new TextWidget(texts.getString("message.backlinks") + " "));
+            final var row = PageSpacing.row(8, 0, new TextWidget(texts.getString("message.backlinks") + " "));
             for (var link : links) {
                 row.add(new Link(">>" + link.number(), link.address()));
                 row.add(new TextWidget(" "));
@@ -223,16 +231,19 @@ final class MessageBlock extends Panel {
     private Section thumbnail(Visibility.VisibleMessage message) {
         final var image = new ActiveImage(AttachmentDelivery.url(message.id(), AttachmentDelivery.Variant.THUMBNAIL));
         image.setAlternativeText(texts.getString("message.thumbnail"));
-        image.setWidth(144);
-        image.setHeight(108);
+        image.setWidth(THUMBNAIL_WIDTH);
+        image.setHeight(THUMBNAIL_HEIGHT);
         // A contained box prevents tall or wide attachments from changing the message layout.
-        image.setIntrinsicSize(144, 108);
+        image.setIntrinsicSize(THUMBNAIL_WIDTH, THUMBNAIL_HEIGHT);
         // The native button gives the ActiveImage keyboard activation and modal focus return.
         final var frame = Button.getDefaultStyle().derive();
         frame.setBgColor(Color.TRANSPARENT);
         frame.setBorderStyle(BorderStyle.NONE);
         frame.setMargin(0);
         frame.setPadding(0);
+        // Reserve the complete thumbnail box; the default 40 px button lets its image overlap the post.
+        frame.setWidth(THUMBNAIL_WIDTH);
+        frame.setHeight(THUMBNAIL_HEIGHT);
         final var open = new Button(frame, image);
         open.setAccessibleName(texts.getString("message.openImage"));
         open.onClick(event -> openImage());
@@ -247,7 +258,8 @@ final class MessageBlock extends Panel {
         getRootWidget().ifPresent(root -> {
             final var window = new ImageDialog();
             final var style = ModalPopup.getDefaultStyle().derive();
-            style.setWidth(() -> "min(90vw, 840px)");
+            style.setWidth(() -> "min(calc(100vw - 24px), 840px)");
+            style.setPadding(12);
             window.setStyle(style);
             window.setAccessibleName(texts.getString("message.image"));
             window.setCloseOnEscape(true);
@@ -256,12 +268,12 @@ final class MessageBlock extends Panel {
             image.setAlternativeText(texts.getString("message.image"));
             final var zoom = new ZoomDecorator(image);
             zoom.setWidth("100%");
-            zoom.setHeight(() -> "min(64vh, 500px)");
+            zoom.setHeight(() -> "min(calc(100dvh - 100px), 500px)");
             zoom.setFitContent(true);
             final var close = new Button(texts.getString("message.closeImage"));
             close.onClick(event -> closeImage());
+            window.add(PageSpacing.row(0, 8, close));
             window.add(new Section(zoom));
-            window.add(new Section(close));
             dialog = window;
             root.add(window);
         });
