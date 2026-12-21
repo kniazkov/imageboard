@@ -116,3 +116,45 @@ Blocking applies to new publications across all boards; it does not hide past po
 
 Модератор может заблокировать или разблокировать автора из заголовка сообщения.
 Блокировка запрещает новые публикации на всех досках, но не скрывает старые записи.
+
+## Сквозная демонстрация / End-to-end demo
+
+Из чистого клона на Linux запусти команды ниже. Нужны JDK 21, Maven,
+Python 3 и Node.js 22. Playwright и браузеры ставятся во временный каталог,
+не в проект. Для Chromium и Firefox понадобятся стандартные системные
+зависимости Playwright.
+
+From a clean Linux clone, run the following with JDK 21, Maven, Python 3 and
+Node.js 22. Playwright is installed to a temporary directory. Chromium and
+Firefox require their normal Playwright system dependencies.
+
+```sh
+mvn -B -ntp verify
+mvn -B -ntp compile org.apache.maven.plugins:maven-dependency-plugin:3.7.0:build-classpath -Dmdep.outputFile=target/classpath.txt
+tools="$(mktemp -d)"
+trap 'rm -rf "$tools"' EXIT
+npm install --prefix "$tools" playwright@1.62.1
+export NODE_PATH="$tools/node_modules" PLAYWRIGHT_BROWSERS_PATH="$tools/browsers"
+"$tools/node_modules/.bin/playwright" install chromium firefox
+node scripts/demo-browser.cjs
+```
+
+Сценарий запускает настоящее приложение с отдельными SQLite и изображениями
+для каждой проверки. Сервер слушает только loopback. Посетитель виден ему как
+`127.0.0.1`, а локальный тестовый прокси подключается от адреса модератора
+`127.0.0.2`. Это часть теста, не конфигурация для развёртывания. Chromium
+проверяет русскую страницу на 1440 px, Firefox английскую на 390 px.
+В конце процессы и временные данные удаляются.
+
+При записи `ThreadPublication` подтверждает изменения одним `Database.commit`.
+`LiveRecordSet` доставляет снимки в `Visibility` и `MessageReferences`;
+`BoardOverview` обновляет карточки и пропуски, а `MessageList` переиспользует
+существующий `MessageBlock` по номеру. Поэтому отдельный `ReplyForm` сохраняет
+черновик, пока другой клиент пишет. Модель `Moderation.Publication` обновляет
+доступность форм; сервер проверяет блокировку повторно при записи.
+
+The demo uses real pages and separate synthetic databases with a loopback-only
+moderator peer. It follows `Database.commit` through `LiveRecordSet` snapshots
+to board cards, reply blocks and backlinks. The reply form is independent of
+the message list. Moderation changes propagate to open pages, and posting
+policy is rechecked at commit. Temporary servers and data are removed at exit.
