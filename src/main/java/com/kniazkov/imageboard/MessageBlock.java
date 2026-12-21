@@ -35,6 +35,7 @@ final class MessageBlock extends Panel {
     private final ResourceBundle texts;
     private final Button quoteNumber;
     private final TextWidget header = new TextWidget("");
+    private final Section headerRow = new Section();
     private final Panel content = new Panel();
     private final Panel backlinks = new Panel();
     private List<MessageReferences.Link> shownLinks = List.of();
@@ -71,15 +72,17 @@ final class MessageBlock extends Panel {
         setStyle(style);
         if (replyEditor == null) {
             quoteNumber = null;
-            add(new Section(header));
+
         } else {
             final int number = state.getData().number();
             quoteNumber = new Button("№" + number);
             quoteNumber.setAccessibleName(texts.getString("format.reference").formatted(number));
             // Spaces delimit the reference even between '>' and letters or digits in a draft.
             quoteNumber.onClickOnClient(EditSelection.insert(replyEditor, " >>" + number + " ", true));
-            add(new Section(quoteNumber, header));
+            headerRow.add(quoteNumber);
         }
+        headerRow.add(header);
+        add(headerRow);
         add(content);
         add(backlinks);
         add(extras);
@@ -92,6 +95,36 @@ final class MessageBlock extends Panel {
             references.removeListener(onMarkup);
             references.close();
             closeImage();
+        });
+    }
+
+    void enableAuthorBlock(Moderation policy, PageContext context, Visibility.VisibleMessage message,
+                           Consumer<Runnable> schedule) {
+        if (message.authorIp().isEmpty() || !policy.isModerator(context)) {
+            return;
+        }
+        final var permission = policy.openAuthor(context, message.id(), schedule);
+        final var label = new TextWidget("");
+        final var action = new Button(label);
+        final var status = new TextWidget("");
+        final Listener<Boolean> update = allowed -> label.setText(texts.getString(
+                allowed ? "moderation.block" : "moderation.unblock"));
+        label.setText(texts.getString(permission.getData() ? "moderation.block" : "moderation.unblock"));
+        permission.addListener(update);
+        // The UI carries only the persisted message ID back to the server-owned policy.
+        action.onClick(event -> {
+            try {
+                policy.setBlocked(context, message.id(), permission.getData());
+                status.setText("");
+            } catch (RuntimeException failure) {
+                status.setText(texts.getString("moderation.failed"));
+            }
+        });
+        headerRow.add(action);
+        headerRow.add(status);
+        onRetire(() -> {
+            permission.removeListener(update);
+            permission.close();
         });
     }
 

@@ -62,10 +62,14 @@ public final class ModerationTest {
             final Draft seed = post(data, "b");
             seed.model(BoardData.IP).setData("2001:db8::2");
             original = seed.commit().getId();
-            try (var first = policy.open(peer, updates::add); var second = policy.open(peer, updates::add)) {
+            assertThrows(SecurityException.class, () -> policy.openAuthor(peer, original, updates::add));
+            try (var first = policy.open(peer, updates::add);
+                 var second = policy.open(peer, updates::add);
+                 var author = policy.openAuthor(administrator, original, updates::add)) {
                 drain(updates);
                 assertTrue(first.getData());
                 assertTrue(second.getData());
+                assertTrue(author.getData());
                 policy.setBlocked(administrator, original, true);
                 policy.setBlocked(administrator, original, true);
                 assertEquals(1, data.store(BoardData.BLOCKS).getRecords().size());
@@ -80,6 +84,7 @@ public final class ModerationTest {
                 drain(updates);
                 assertFalse(first.getData());
                 assertFalse(second.getData());
+                assertFalse(author.getData());
                 assertFalse(first.setData(true));
                 assertEquals(original, data.store(BoardData.MESSAGES).getRecords().getFirst().getId());
             }

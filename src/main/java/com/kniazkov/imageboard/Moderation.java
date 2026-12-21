@@ -49,9 +49,9 @@ final class Moderation {
         if (blocked && existing.isEmpty()) {
             final Draft ban = data.store(BoardData.BLOCKS).createDraft();
             ban.model(BoardData.IP).setData(ip);
-            data.database().commit(List.of(ban), List.of());
+            data.database().commit(List.of(ban), List.of(), () -> requireModerator(context));
         } else if (!blocked && !existing.isEmpty()) {
-            data.database().commit(List.of(), existing);
+            data.database().commit(List.of(), existing, () -> requireModerator(context));
         }
     }
 
@@ -111,7 +111,20 @@ final class Moderation {
     }
 
     Publication open(PageContext context, Consumer<Runnable> schedule) {
-        final String ip = peer(context).map(Moderation::key).orElse(null);
+        return openAddress(peer(context).map(Moderation::key).orElse(null), schedule);
+    }
+
+    Publication openAuthor(PageContext context, UUID messageId, Consumer<Runnable> schedule) {
+        requireModerator(context);
+        final DataRecord message = data.store(BoardData.MESSAGES).getRecord(messageId);
+        if (message == null) {
+            throw new IllegalArgumentException("Unknown moderation target");
+        }
+        // Both readers' forms and moderator labels observe the same canonical address policy.
+        return openAddress(key(Configuration.address(message.model(BoardData.IP).getData(), "author IP")), schedule);
+    }
+
+    private Publication openAddress(String ip, Consumer<Runnable> schedule) {
         final Publication publication = new Publication(ip != null && !isBlocked(ip));
         if (ip != null) {
             publication.subscription = data.store(BoardData.BLOCKS).query(Query.where(BoardData.IP.is(ip)))
