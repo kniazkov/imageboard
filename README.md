@@ -110,3 +110,9 @@ does not restore its individually hidden replies.
 
 Модератор может скрыть или восстановить тред целиком либо отдельное сообщение
 на доске и в треде. Восстановление треда не восстанавливает отдельно скрытые ответы.
+
+A moderator can also block or unblock an author from the message header.
+Blocking applies to new publications across all boards; it does not hide past posts.
+
+Модератор может заблокировать или разблокировать автора из заголовка сообщения.
+Блокировка запрещает новые публикации на всех досках, но не скрывает старые записи.

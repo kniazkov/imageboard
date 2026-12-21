@@ -73,6 +73,7 @@ final class MessageList extends Panel {
                             value -> moderation.setMessageHidden(context, visible.id(), value));
                     control.setHiddenState(visible.hidden());
                     widget.add(control);
+                    widget.enableAuthorBlock(moderation, context, visible, schedule);
                 }
                 slots.put(message.number(), new Slot(state, widget, control));
                 if (index == getChildCount()) {
